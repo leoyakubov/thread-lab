@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHashHistory, RouterView } from 'vue-router'
 import App from './App.vue'
+import { checkJvm } from './api'
 import './style.css'
 import { lessons } from './course'
 
@@ -21,4 +22,9 @@ const router = createRouter({
   ],
   scrollBehavior: () => ({ top: 0 }),
 })
+// Start waking the demo while the visitor reads. Lessons never wait for the API.
+if (import.meta.env.PROD && document.visibilityState === 'visible') {
+  void checkJvm().catch(() => {})
+}
+
 createApp(RouterView).use(createPinia()).use(router).mount('#app')

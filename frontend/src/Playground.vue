@@ -2,6 +2,7 @@
 import { ref, computed, onUnmounted, watch } from 'vue'
 import { Play, Square, CircleCheck, Activity } from '@lucide/vue'
 import { lab } from './course'
+import { checkJvm, origin } from './api'
 
 type Phase = 'sequential' | 'pool'
 interface Task {
@@ -27,11 +28,9 @@ const horizon = computed(() => Math.max(1, tasks.value * delay.value, ...log.val
 const threads = computed(() => [...new Set(log.value.map((t) => t.thread))])
 let controller: AbortController | undefined
 
-const origin = import.meta.env.VITE_API_ORIGIN || ''
 const connecting = ref(true)
-fetch(origin + '/api/status', { signal: AbortSignal.timeout(90000) })
-  .then((r) => r.json())
-  .then((status) => (java.value = status.java))
+checkJvm()
+  .then((version) => (java.value = version))
   .catch(() => {})
   .finally(() => (connecting.value = false))
 function reset() {

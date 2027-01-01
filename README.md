@@ -120,14 +120,11 @@ The Vue application is hosted on [Cloudflare Pages](https://thread-lab.pages.dev
 
 Render tracks the main branch for backend and Docker build changes. Its health check uses `/api/status`. The container runs as a non-root user with a 220 MiB maximum heap. Set `APP_FRONTEND_ORIGIN` to change the allowed browser origin.
 
-Cloudflare Pages uses direct uploads. After pushing a frontend or lesson change, run the following from a clean checkout with Wrangler authenticated:
+[Deploy frontend](https://github.com/leoyakubov/thread-lab/actions/workflows/deploy-frontend.yml) publishes Cloudflare Pages from GitHub Actions. Pushes to main trigger the workflow for frontend files, course content, Java lesson sources in lab-core and lab-workloads, or the workflow itself. For a manual release, select **Run workflow** on main.
 
-```sh
-cd frontend
-npm ci
-npm run build
-wrangler pages deploy dist --project-name thread-lab --branch main
-```
+The job installs locked dependencies on Node 24, validates lessons, checks TypeScript, builds the site and deploys frontend/dist. It then checks that the JavaScript at the public URL matches the build. Releases run serially. The GitHub production environment allows main only. It stores CLOUDFLARE_ACCOUNT_ID as a variable and CLOUDFLARE_API_TOKEN as a secret used by the publish step. Rotate the Pages Write token in Cloudflare and update the environment secret together.
+
+Opening a visible production page sends a single nonblocking status request to warm the JVM. Playground reuses an in-flight request or checks again on navigation. No scheduled keep-alive runs while the site is idle. This conserves the shared Render workspace hours, though an immediate first experiment can still experience a cold start.
 
 | Capability | Public demo | Local mode |
 | --- | --- | --- |
@@ -137,7 +134,7 @@ wrangler pages deploy dist --project-name thread-lab --branch main
 | Heavy benchmarks and profiling | Recorded results or limited diagnostics | Local benchmarks and JFR |
 | Deadlocks and memory exhaustion | Replay by default | Isolated child JVMs with deadlines and resource caps |
 
-The public demo runs only the predefined comparison. More advanced modes in the table are planned. Keep credentials on the server. GitHub Actions checks, automatic frontend deployments, a custom domain and a local Compose stack are future work.
+The public demo runs only the predefined comparison. More advanced modes in the table are planned. Keep credentials on the server. A custom domain and a local Compose stack are future work.
 
 ## Dashboard
 
@@ -471,7 +468,8 @@ The first local live demo is available. The public demo connects Cloudflare Page
 4. [x] **Level 0.** Publish all five lessons with exercises and knowledge checks. Connect the final lesson to the CLI lab.
 5. [x] **Local live demo.** Add a Spring Boot adapter, REST controls, cancellation, SSE updates, task timelines and bounded inputs.
 6. [x] **First public release.** Deploy the frontend and API with request and resource limits.
-   - [ ] Automate CI checks and Pages uploads. Add persistence when history requires it.
+   - [x] Automate frontend checks and Pages uploads.
+   - [ ] Add persistence when history requires it.
 7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
 8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
 
