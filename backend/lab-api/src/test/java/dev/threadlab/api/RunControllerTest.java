@@ -43,6 +43,22 @@ class RunControllerTest {
         assertTrue(data.contains("pool-"));
     }
 
+    @Test void streamsLessonObservations() throws Exception {
+        var request = HttpRequest.newBuilder(runs.resolve("experiments/run-vs-start"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        var lines = response.body().lines().filter(line -> line.startsWith("data:")).toList();
+        assertEquals(7, lines.size());
+        assertTrue(lines.getFirst().contains("\"start\""));
+        assertTrue(lines.get(2).contains("demo-"));
+        assertTrue(lines.get(3).contains("NEW"));
+        assertTrue(lines.get(4).contains("worker-1"));
+        assertTrue(lines.get(5).contains("TERMINATED"));
+        assertTrue(lines.getLast().contains("verified"));
+    }
+
     @Test void enforcesLimits() throws Exception {
         for (var bad : java.util.List.of(request(25, 1, 100), request(1, 0, 100), request(1, 2, 501))) {
             assertEquals(400, client.send(bad, HttpResponse.BodyHandlers.discarding()).statusCode());

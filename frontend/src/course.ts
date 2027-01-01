@@ -1,4 +1,6 @@
-import level from '../../content/levels/00-execution-fundamentals/level.json'
+import fundamentals from '../../content/levels/00-execution-fundamentals/level.json'
+import classic from '../../content/levels/01-classic-threads/level.json'
+import runVsStart from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java?raw'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import execution from '../../backend/lab-core/src/main/java/dev/threadlab/core/Execution.java?raw'
@@ -12,26 +14,43 @@ const texts = import.meta.glob('../../content/levels/*/*.md', {
 
 export const repo = 'https://github.com/leoyakubov/thread-lab'
 export const lab = repo + '/blob/main/docs/experiments/00-execution-fundamentals.md'
-export const lessons = level.lessons.map((lesson, i) => {
-  const source = lesson.source === 'Workloads' ? workloads : execution
-  const start = source.split('\n').findIndex((line) => line.includes(' ' + lesson.method + '('))
-  const lines = source.split('\n')
-  const end = lines.findIndex((line, n) => n > start && line === '    }')
-  const code = lines
-    .slice(start, end + 1)
-    .map((line) => line.slice(4))
-    .join('\n')
-  return {
-    ...lesson,
-    code,
-    number: '0.' + (i + 1),
-    text: texts['../../content/levels/00-execution-fundamentals/' + lesson.slug + '.md'],
-  }
-})
+const sources: Record<string, string> = {
+  Execution: execution,
+  Workloads: workloads,
+  RunVsStart: runVsStart,
+}
+const manifests = [
+  { ...fundamentals, folder: '00-execution-fundamentals' },
+  { ...classic, folder: '01-classic-threads' },
+]
+
+export const lessons = manifests.flatMap((level, levelIndex) =>
+  level.lessons.map((lesson, i) => {
+    const source = sources[lesson.source]
+    const start = source.split('\n').findIndex((line) => line.includes(' ' + lesson.method + '('))
+    const lines = source.split('\n')
+    const end = lines.findIndex((line, n) => n > start && line === '    }')
+    const code = lines
+      .slice(start, end + 1)
+      .map((line) => line.slice(4))
+      .join('\n')
+    return {
+      ...lesson,
+      code,
+      level: levelIndex,
+      number: levelIndex + '.' + (i + 1),
+      text: texts['../../content/levels/' + level.folder + '/' + lesson.slug + '.md'],
+    }
+  }),
+)
+
+export const published = manifests.map((level, i) => ({
+  title: level.title,
+  lessons: lessons.filter((lesson) => lesson.level === i),
+}))
 
 export const levels = [
-  level.title,
-  'Classic Threads',
+  ...published.map((level) => level.title),
   'Java Memory Model',
   'Executors & Coordination',
   'Fork/Join',
@@ -60,5 +79,8 @@ export const useProgress = defineStore('progress', () => {
     dark.value = !dark.value
     localStorage.setItem('theme', dark.value ? 'dark' : 'light')
   }
-  return { completed, dark, toggle, theme }
+  function count(level: number) {
+    return published[level].lessons.filter((item) => completed.value.includes(item.slug)).length
+  }
+  return { completed, dark, toggle, theme, count }
 })

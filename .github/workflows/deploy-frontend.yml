@@ -6,6 +6,7 @@ on:
     paths:
       - 'frontend/**'
       - 'content/**'
+      - 'backend/lab-experiments/src/main/java/**'
       - 'backend/lab-core/src/main/java/**'
       - 'backend/lab-workloads/src/main/java/**'
       - '.github/workflows/deploy-frontend.yml'

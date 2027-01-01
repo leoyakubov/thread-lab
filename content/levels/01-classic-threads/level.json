@@ -1,0 +1,21 @@
+{
+  "title": "Classic Threads and Monitors",
+  "lessons": [
+    {
+      "slug": "run-vs-start",
+      "title": "Thread and Runnable: run() vs start()",
+      "minutes": 8,
+      "intro": "Give one task to a platform thread. Predict which thread handles each call, then follow both calls through a real JVM.",
+      "source": "RunVsStart", "method": "compare",
+      "prediction": "Which threads execute the two task calls, in order?",
+      "answer": "The caller executes run() directly. Only start() schedules worker-1. The direct call returns before the caller reaches start(), so the two task executions cannot overlap here.",
+      "practice": "Run the demo and compare the thread IDs for the two task calls. Locally, replace worker.run() with a second worker.start(). Predict the exception, then run the edited class. Restore the original code and move run() after start(). Can you still predict the order of the two task observations?",
+      "question": "The direct call to worker.run() just returned. What can the caller do next?",
+      "options": ["Only join the terminated worker", "Call start() once because the worker is still NEW", "Call start() repeatedly because the task is reusable"],
+      "correct": 1,
+      "why": "A direct call runs the target on the caller without starting the platform thread. The Thread instance can be started once. A second start throws IllegalThreadStateException, even after termination.",
+      "interview": "Does worker.start() guarantee the worker runs before the caller’s next statement?",
+      "response": "No. The scheduler can run either thread next. Actions before start() happen-before the started thread’s actions. After a successful untimed join(), the caller can see the completed worker’s actions. Neither guarantee assigns a CPU core or a time slice."
+    }
+  ]
+}

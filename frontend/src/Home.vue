@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowRight, Play, CircleCheck, ChevronRight, Clock3 } from '@lucide/vue'
-import { lessons, useProgress } from './course'
+import { lessons, published, useProgress } from './course'
 defineProps<{ resume: number }>()
 const progress = useProgress()
 </script>
@@ -11,8 +11,8 @@ const progress = useProgress()
       <div class="kicker">Interactive Java lab</div>
       <h1>Java concurrency,<br /><em>thread by thread.</em></h1>
       <p>
-        Follow a task through the JVM, explore how threads share work, and run real Java experiments in
-        your browser.
+        Follow a task through the JVM, explore how threads share work, and run real Java experiments
+        in your browser.
       </p>
       <div class="flex flex-wrap gap-3">
         <RouterLink :to="'/learn/' + lessons[Math.max(0, resume)].slug" class="primary"
@@ -63,7 +63,15 @@ const progress = useProgress()
         <path id="wire" d="M-3 155h52q10 0 21 7l62 36q10 6 20 6h34" />
       </defs>
       <rect width="540" height="400" fill="url(#dots)" />
-      <ellipse cx="270" cy="301" rx="136" ry="45" fill="#4a43db" opacity=".22" filter="url(#blur)" />
+      <ellipse
+        cx="270"
+        cy="301"
+        rx="136"
+        ry="45"
+        fill="#4a43db"
+        opacity=".22"
+        filter="url(#blur)"
+      />
       <g fill="none" stroke-linecap="round" stroke-width="2.6">
         <path d="M20 98h53q10 0 20 6l64 37h42M346 257h56q14 0 25 7l61 36h54" stroke="#9089ff" />
         <use href="#wire" stroke="#21bca7" />
@@ -119,20 +127,21 @@ const progress = useProgress()
       </g>
     </svg>
   </section>
-  <section class="course-block">
+  <section v-for="(level, i) in published" :key="level.title" class="course-block mb-8">
     <div class="flex items-center justify-between gap-4">
       <div>
-        <div class="kicker">Level 0</div>
-        <h2>Execution Fundamentals</h2>
+        <div class="kicker">Level {{ i }}</div>
+        <h2>{{ level.title }}</h2>
       </div>
-      <span>{{ progress.completed.length }} / 5 complete</span>
+      <span>{{ progress.count(i) }} / {{ level.lessons.length }} complete</span>
     </div>
     <div class="course-list">
-      <RouterLink v-for="item in lessons" :key="item.slug" :to="'/learn/' + item.slug">
+      <RouterLink v-for="item in level.lessons" :key="item.slug" :to="'/learn/' + item.slug">
         <span>{{ item.number }}</span
         ><strong>{{ item.title }}</strong>
         <CircleCheck v-if="progress.completed.includes(item.slug)" color="#18ac93" :size="18" />
-        <small class="ml-auto flex items-center gap-2"><Clock3 :size="14" />{{ item.minutes }} min</small
+        <small class="ml-auto flex items-center gap-2"
+          ><Clock3 :size="14" />{{ item.minutes }} min</small
         ><ChevronRight :size="18" />
       </RouterLink>
     </div>

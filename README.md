@@ -4,7 +4,7 @@
 
 ThreadLab uses a batch media pipeline to explore how Java applications behave under load. Run the same work with different execution strategies, check the results, and explain the trade-offs using measurements. Each lab also provides material for senior Java backend interviews.
 
-**Available now:** a home page, five English Level 0 lessons and a live Playground. The Spring Boot API and CLI both run the same sequential and fixed-pool Java strategies. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
+**Available now:** a home page, five English Level 0 lessons, [Lesson 1.1 — run() vs start()](https://thread-lab.pages.dev/#/learn/run-vs-start) with a live thread trace, and a live Playground. The Spring Boot API and CLI both run the same sequential and fixed-pool Java strategies. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
 
 [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
@@ -22,7 +22,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The lesson diagram is a slowed illustration. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
+Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The Level 0 diagram is a slowed illustration. Lesson 1.1 replays observations from a Java process. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
 
 Run `npm test` to validate lesson metadata, Markdown and Java references. Run `npm run build` to run these checks, type-check Vue and build `frontend/dist`. Build from a full checkout because the frontend imports sibling content and Java sources.
 
@@ -37,15 +37,18 @@ java -jar backend/lab-api/target/thread-lab-api.jar
 
 Open **Playground** and choose **Run Java**. Try eight tasks, four workers and a 100 ms wait. Compare the estimated 800 ms and 200 ms waits with the measured durations. Open **Task details** for worker names, timestamps and the first digest. The timeline aligns both strategies at zero even though they run one after the other. Each bar includes the simulated wait. JVM timings exclude browser/network time and include instrumentation overhead.
 
-Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The request contains only numeric parameters. The server runs prebuilt Java methods with seed 42. No Java source is submitted.
+Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The Playground sends numeric parameters and uses seed 42. Lesson 1.1 sends an empty JSON object. Both invoke prebuilt Java methods. No Java source is submitted.
 
 | Request | Behavior |
 | --- | --- |
 | GET /api/status | JVM feature version and active run count |
 | POST /api/runs | JSON body such as `{"tasks":8,"workers":4,"waitMs":100}`. Returns an SSE stream over the POST response |
+| POST /api/experiments/run-vs-start | Send `{}` as JSON. Receive the run ID, five thread observations and a terminal event over SSE |
 | DELETE /api/runs/{id} | Request interruption using the UUID from the start event |
 
-The stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Verification compares all task IDs and SHA-256 digests. The API accepts 1–24 tasks, 1–8 workers and waits of 10–500 ms. Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Each JVM allows 30 POST requests per rolling minute. The API requires a known body length of at most 1 KiB. Streams time out after 30 seconds.
+**Server-Sent Events (SSE)** let the server send multiple events in one HTTP response. The Vue client reads the POST response with Fetch and decodes each JSON `data:` line, even across network chunks. Unlike a bidirectional WebSocket, this stream carries messages only from the JVM to the browser. Cancellation uses a separate DELETE request. Both demos share the same concurrency, request and timeout limits.
+
+The Playground stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Playground verification compares all task IDs and SHA-256 digests. The API accepts 1–24 tasks, 1–8 workers and waits of 10–500 ms. Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Each JVM allows 30 POST requests per rolling minute. The API requires a known body length of at most 1 KiB. Streams time out after 30 seconds.
 
 ### Java CLI
 
@@ -114,13 +117,34 @@ Each lesson pairs theory with an interactive visualization, syntax-highlighted J
 
 Store content in Git under `content/levels/<level>/`. Use a level manifest to order lessons, Markdown for explanations, exercises and interview prompts, and JSON for metadata and questions. Small lessons can share one Markdown file across sections. Render these files through a common Vue template. Reference real Java classes by source path and fail the build if a source is missing. Keep completion and the last lesson in the browser initially. Support previous/next navigation and quiz retries.
 
+### Lesson 1.1 walkthrough
+
+1. Open [Thread and Runnable](https://thread-lab.pages.dev/#/learn/run-vs-start). Predict which thread runs each call and choose **Run Java**.
+2. Follow the two lanes. **Pause**, **Step** and **Replay** inspect the same five observations. The spacing represents event order. It does not measure elapsed time or CPU usage. **Run again** starts a new JVM experiment.
+3. Compare the thread IDs. The caller runs the first task directly. The worker stays `NEW` until `start()` schedules it. The second task runs on `worker-1`. After `join()`, the caller sees `TERMINATED`.
+4. Read the **Code** tab, try the local changes under **Practice**, explain the interview answer, then retry the **Quiz**. The overview covers the JVM mechanics, common mistakes and modern alternatives.
+
+Run the [same source](backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java) from the repository root with JDK 25:
+
+```sh
+java backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java
+```
+
+The local caller is `main`. The API uses a named `demo-…` platform thread. Names and IDs can vary between runs. The example uses a platform thread because calling `run()` directly on a virtual thread does nothing.
+
+### Progress and authoring
+
+**Mark complete** toggles a local flag for the lesson slug, such as `run-vs-start=done`. Progress counts published lessons in each level. Browser `localStorage` also holds `last-lesson` and `theme`. Settings are specific to this site and browser profile. Clearing site data removes them. Quiz choices and JVM traces last only while the view is open. There is no account or cross-device sync.
+
+For the next lesson, add the Markdown and metadata to the level manifest. Register new levels and Java source imports in `frontend/src/course.ts` and extend the content checks. Keep teaching scenarios in `lab-experiments`, independent of Spring. Add a bounded API adapter for each new live scenario. Reuse the shared SSE reader and the two-lane `ThreadTrace` component where appropriate. Keep theory, code, practice and quizzes usable when the API is asleep.
+
 ## Deployment
 
 The Vue application is hosted on [Cloudflare Pages](https://thread-lab.pages.dev/). The Spring Boot API runs in a Java 25 container on [Render](https://thread-lab-api.onrender.com/api/status) in Frankfurt. A cold start may delay the first experiment. Lessons, quizzes and wait estimates remain available without the API. Runs are transient. PostgreSQL and persistent history are planned.
 
 Render tracks the main branch for backend and Docker build changes. Its health check uses `/api/status`. The container runs as a non-root user with a 220 MiB maximum heap. Set `APP_FRONTEND_ORIGIN` to change the allowed browser origin.
 
-[Deploy frontend](https://github.com/leoyakubov/thread-lab/actions/workflows/deploy-frontend.yml) publishes Cloudflare Pages from GitHub Actions. Pushes to main trigger the workflow for frontend files, course content, Java lesson sources in lab-core and lab-workloads, or the workflow itself. For a manual release, select **Run workflow** on main.
+[Deploy frontend](https://github.com/leoyakubov/thread-lab/actions/workflows/deploy-frontend.yml) publishes Cloudflare Pages from GitHub Actions. Pushes to main trigger the workflow for frontend files, course content, Java lesson sources in lab-core, lab-workloads and lab-experiments, or the workflow itself. For a manual release, select **Run workflow** on main.
 
 The job installs locked dependencies on Node 24, validates lessons, checks TypeScript, builds the site and deploys frontend/dist. It then checks that the JavaScript at the public URL matches the build. Releases run serially. The GitHub production environment allows main only. It stores CLOUDFLARE_ACCOUNT_ID as a variable and CLOUDFLARE_API_TOKEN as a secret used by the publish step. Rotate the Pages Write token in Cloudflare and update the environment secret together.
 
@@ -134,7 +158,7 @@ Opening a visible production page sends a single nonblocking status request to w
 | Heavy benchmarks and profiling | Recorded results or limited diagnostics | Local benchmarks and JFR |
 | Deadlocks and memory exhaustion | Replay by default | Isolated child JVMs with deadlines and resource caps |
 
-The public demo runs only the predefined comparison. More advanced modes in the table are planned. Keep credentials on the server. A custom domain and a local Compose stack are future work.
+The public demo runs the predefined Playground comparison and the Lesson 1.1 trace. More advanced modes in the table are planned. Keep credentials on the server. A custom domain and a local Compose stack are future work.
 
 ## Dashboard
 
@@ -349,15 +373,18 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 
 ### Level 1 — Classic threads and monitors (Java 1.0–1.4)
 
-- [ ] Create a platform thread with Thread and Runnable. Log the caller and worker names to compare run() with start().
-- [ ] Process one input per thread. Use sleep() to model waiting and join() to wait for the batch. Test interruption and explain why priorities cannot guarantee execution order.
-- [ ] Compare daemon and non-daemon threads at JVM shutdown in a child process.
-- [ ] Reproduce NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING and TERMINATED.
-- [ ] Measure platform thread creation time and memory per task.
-- [ ] Demonstrate lost updates with concurrent increments.
-- [ ] Measure monitor contention and synchronized critical section length.
-- [ ] Protect a shared progress counter with synchronized. Reproduce a deadlock in isolation and fix the lock order.
-- [ ] Build a bounded producer–consumer queue with wait(), notify() and notifyAll(). Recheck conditions in a loop and test both full and empty queues.
+- [x] **1.1 Thread and Runnable.** Compare `run()` with `start()` and inspect caller and worker IDs in a live JVM trace.
+- [ ] **1.2 Thread lifecycle.** Reproduce NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING and TERMINATED.
+- [ ] **1.3 Sleep and join.** Model waiting and join a batch of tasks. Compare joining inside and outside the launch loop.
+- [ ] **1.4 Interruption.** Stop a worker cooperatively and handle interrupted waits.
+- [ ] **1.5 Daemon threads.** Compare daemon and non-daemon threads at shutdown in a child JVM.
+- [ ] **1.6 Priorities and scheduling.** Explain why priority cannot guarantee execution order.
+- [ ] **1.7 Thread per task.** Process one input per platform thread. Measure creation time and memory per task.
+- [ ] **1.8 Race conditions.** Demonstrate lost updates with concurrent increments.
+- [ ] **1.9 Synchronized and monitors.** Protect a shared progress counter with `synchronized`.
+- [ ] **1.10 Lock contention.** Measure how critical section length affects throughput.
+- [ ] **1.11 Deadlocks.** Reproduce a deadlock in isolation and fix lock order.
+- [ ] **1.12 Producer–consumer queue.** Build a bounded queue with `wait()`, `notify()` and `notifyAll()`. Recheck conditions in a loop and test full and empty queues.
 
 ### Level 2 — Java Memory Model
 
@@ -471,6 +498,8 @@ The first local live demo is available. The public demo connects Cloudflare Page
    - [x] Automate frontend checks and Pages uploads.
    - [ ] Add persistence when history requires it.
 7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
+   - [x] Add multi-level navigation, per-level progress, the experiments module, shared event streaming and Lesson 1.1.
+   - [ ] Next up is Lesson 1.2 with observable thread states.
 8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
 
 ### Engineering checklist

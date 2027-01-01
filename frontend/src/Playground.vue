@@ -2,7 +2,7 @@
 import { ref, computed, onUnmounted, watch } from 'vue'
 import { Play, Square, CircleCheck, Activity } from '@lucide/vue'
 import { lab } from './course'
-import { checkJvm, origin } from './api'
+import { checkJvm, origin, streamRun, BusyError } from './api'
 
 type Phase = 'sequential' | 'pool'
 interface Task {
@@ -24,7 +24,9 @@ const log = ref<Task[]>([])
 const times = ref<Partial<Record<Phase, number>>>({})
 const phases = ['sequential', 'pool'] as const
 const waves = computed(() => Math.ceil(tasks.value / workers.value))
-const horizon = computed(() => Math.max(1, tasks.value * delay.value, ...log.value.map((t) => t.endMs)))
+const horizon = computed(() =>
+  Math.max(1, tasks.value * delay.value, ...log.value.map((t) => t.endMs)),
+)
 const threads = computed(() => [...new Set(log.value.map((t) => t.thread))])
 let controller: AbortController | undefined
 
@@ -49,61 +51,39 @@ async function run() {
   controller = new AbortController()
   const timeout = setTimeout(() => controller?.abort(), 120000)
   try {
-    const response = await fetch(origin + '/api/runs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tasks: tasks.value, workers: workers.value, waitMs: delay.value }),
-      signal: controller.signal,
-    })
-    if (response.status === 429) {
+    const settings = { tasks: tasks.value, workers: workers.value, waitMs: delay.value }
+    for await (const event of streamRun('/api/runs', settings, controller.signal)) {
+      switch (event.type) {
+        case 'start':
+          id.value = event.id
+          java.value = event.java
+          break
+        case 'phase':
+          message.value = event.phase === 'pool' ? 'Running fixed pool…' : 'Running sequentially…'
+          break
+        case 'task':
+          log.value.push(event)
+          break
+        case 'timing':
+          times.value[event.phase as Phase] = event.ms
+          break
+        case 'verified':
+          digest.value = event.digest
+          message.value = event.count + ' matching IDs and digests'
+          return
+        case 'cancelled':
+          message.value = 'Run cancelled.'
+          return
+        case 'failed':
+          message.value = 'Java experiment failed. Try another run.'
+          return
+      }
+    }
+  } catch (error) {
+    if (error instanceof BusyError) {
       message.value = 'The demo is busy or has reached its request limit. Try again in a minute.'
       return
     }
-    if (
-      !response.ok ||
-      !response.body ||
-      !response.headers.get('content-type')?.includes('text/event-stream')
-    )
-      throw Error()
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-    let buffer = ''
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) throw Error()
-      buffer += value
-      const lines = buffer.split('\n')
-      buffer = lines.pop()!
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue
-        const event = JSON.parse(line.slice(5))
-        switch (event.type) {
-          case 'start':
-            id.value = event.id
-            java.value = event.java
-            break
-          case 'phase':
-            message.value = event.phase === 'pool' ? 'Running fixed pool…' : 'Running sequentially…'
-            break
-          case 'task':
-            log.value.push(event)
-            break
-          case 'timing':
-            times.value[event.phase as Phase] = event.ms
-            break
-          case 'verified':
-            digest.value = event.digest
-            message.value = event.count + ' matching IDs and digests'
-            return
-          case 'cancelled':
-            message.value = 'Run cancelled.'
-            return
-          case 'failed':
-            message.value = 'Java experiment failed. Try another run.'
-            return
-        }
-      }
-    }
-  } catch {
     java.value = undefined
     message.value = 'Connection interrupted. Please retry in a minute.'
   } finally {
@@ -137,8 +117,8 @@ onUnmounted(() => {
     </div>
     <h1>Playground</h1>
     <p class="intro">
-      Run the same batch sequentially and on a fixed thread pool. Each Java task waits, then computes a
-      SHA-256 digest.
+      Run the same batch sequentially and on a fixed thread pool. Each Java task waits, then
+      computes a SHA-256 digest.
     </p>
     <div class="box">
       <fieldset :disabled="running" class="sliders">
@@ -244,7 +224,9 @@ onUnmounted(() => {
 java -jar backend/lab-api/target/thread-lab-api.jar</pre
       >
       <p>Repeat this batch with the CLI</p>
-      <pre>java -jar backend/lab-runner/target/thread-lab.jar {{ tasks }} {{ workers }} {{ delay }}</pre>
+      <pre>
+java -jar backend/lab-runner/target/thread-lab.jar {{ tasks }} {{ workers }} {{ delay }}</pre
+      >
       <a :href="lab" target="_blank" rel="noopener">Open the Java lab ↗</a>
     </div>
   </div>

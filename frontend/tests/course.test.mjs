@@ -3,17 +3,21 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
-const content = '../../content/levels/00-execution-fundamentals/'
-const { lessons } = JSON.parse(read(content + 'level.json'))
+const [base, classic] = ['00-execution-fundamentals', '01-classic-threads'].map((folder) => {
+  const content = '../../content/levels/' + folder + '/'
+  return JSON.parse(read(content + 'level.json')).lessons.map((lesson) => ({ ...lesson, content }))
+})
+const lessons = [...base, ...classic]
 
-test('Level 0 has five distinct lesson routes', () => {
-  assert.equal(lessons.length, 5)
+test('Lesson routes are unique across levels', () => {
+  assert.equal(base.length, 5)
+  assert.equal(classic[0].slug, 'run-vs-start')
   assert.equal(new Set(lessons.map((l) => l.slug)).size, lessons.length)
 })
 
 for (const lesson of lessons) {
   test(lesson.title, () => {
-    const md = read(content + lesson.slug + '.md')
+    const md = read(lesson.content + lesson.slug + '.md')
     assert.match(md, /^## Common mistake$/m)
     assert.match(md, /^## Takeaway$/m)
     for (const key of [
@@ -31,7 +35,9 @@ for (const lesson of lessons) {
     assert.ok(lesson.options[lesson.correct])
     assert.ok(lesson.options.length >= 2)
     assert.equal(new Set(lesson.options).size, lesson.options.length)
-    const module = { Execution: 'core', Workloads: 'workloads' }[lesson.source]
+    const module = { Execution: 'core', Workloads: 'workloads', RunVsStart: 'experiments' }[
+      lesson.source
+    ]
     const source = read(
       '../../backend/lab-' +
         module +

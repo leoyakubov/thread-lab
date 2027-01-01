@@ -1,6 +1,7 @@
 package dev.threadlab.api;
 
 import dev.threadlab.core.Execution;
+import dev.threadlab.experiments.RunVsStart;
 import dev.threadlab.workloads.Workloads;
 import dev.threadlab.workloads.Workloads.Result;
 import java.io.IOException;
@@ -44,19 +45,39 @@ public class RunController {
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter start(@RequestBody Settings settings) {
         settings.validate();
+        return stream(events -> {
+            var tasks = Workloads.simulatedIo(settings.tasks(), settings.waitMs(), 42);
+            var baseline = measure("sequential", tasks, settings, events);
+            var pool = measure("pool", tasks, settings, events);
+            if (!baseline.equals(pool)) throw new IllegalStateException("Digest mismatch");
+            events.add(Map.of("type", "verified", "count", pool.size(), "digest", pool.getFirst().digest()));
+        });
+    }
+
+    @PostMapping(value = "/experiments/run-vs-start", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter compare() {
+        return stream(events -> {
+            RunVsStart.compare(point -> events.add(Map.of("type", "observation", "point", point)));
+            events.add(Map.of("type", "verified"));
+        });
+    }
+
+    @FunctionalInterface
+    private interface Experiment {
+        void run(BlockingQueue<Map<String, Object>> events) throws Exception;
+    }
+
+    private SseEmitter stream(Experiment experiment) {
         if (!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         var id = UUID.randomUUID();
         var stream = new SseEmitter(30_000L);
-        // One event per task per strategy, plus phase boundaries and the final report.
-        var events = new ArrayBlockingQueue<Map<String, Object>>(2 * settings.tasks() + 6);
+        // Size for the largest scenario (24 tasks per strategy plus six control events).
+        var events = new ArrayBlockingQueue<Map<String, Object>>(2 * 24 + 6);
         Thread runner = Thread.ofPlatform().name("demo-" + id.toString().substring(0, 8)).unstarted(() -> {
             try {
                 events.add(Map.of("type", "start", "id", id, "java", Runtime.version().feature()));
-                var tasks = Workloads.simulatedIo(settings.tasks(), settings.waitMs(), 42);
-                var baseline = measure("sequential", tasks, settings, events);
-                var pool = measure("pool", tasks, settings, events);
-                if (!baseline.equals(pool)) throw new IllegalStateException("Digest mismatch");
-                events.add(Map.of("type", "verified", "count", pool.size(), "digest", pool.getFirst().digest()));
+                experiment.run(events);
             } catch (InterruptedException cancelled) {
                 events.add(Map.of("type", "cancelled"));
                 Thread.currentThread().interrupt();

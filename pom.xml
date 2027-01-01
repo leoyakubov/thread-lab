@@ -12,6 +12,7 @@
         <module>backend/lab-core</module>
         <module>backend/lab-workloads</module>
         <module>backend/lab-runner</module>
+        <module>backend/lab-experiments</module>
         <module>backend/lab-api</module>
     </modules>
 

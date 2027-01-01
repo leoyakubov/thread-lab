@@ -24,7 +24,8 @@ import {
 import { marked } from 'marked'
 import hljs from 'highlight.js/lib/core'
 import java from 'highlight.js/lib/languages/java'
-import { levels, lessons, useProgress, repo, lab } from './course'
+import { levels, published, lessons, useProgress, repo, lab } from './course'
+import RunDemo from './RunDemo.vue'
 import Home from './Home.vue'
 import Timeline from './Timeline.vue'
 import Playground from './Playground.vue'
@@ -50,11 +51,15 @@ const index = computed(() =>
   ),
 )
 const lesson = computed(() => lessons[index.value])
+const group = computed(() => published[lesson.value.level])
+const completed = computed(() => progress.count(lesson.value.level))
+const live = computed(() => lesson.value.slug === 'run-vs-start')
 const resume = ref(lessons.findIndex((l) => l.slug === localStorage.getItem('last-lesson')))
 const done = computed(() => progress.completed.includes(lesson.value.slug))
 const tab = computed(() => tabs.find((t) => t.slug === route.params.tab)?.slug || '')
 const source = computed(() => hljs.highlight(lesson.value.code, { language: 'java' }).value)
-const path = (i: number, section = '') => '/learn/' + lessons[i].slug + (section ? '/' + section : '')
+const path = (i: number, section = '') =>
+  '/learn/' + lessons[i].slug + (section ? '/' + section : '')
 watch(
   () => route.path,
   () => {
@@ -64,7 +69,7 @@ watch(
     if (route.params.slug) {
       resume.value = index.value
       localStorage.setItem('last-lesson', lesson.value.slug)
-      opened.value = 0
+      opened.value = lesson.value.level
     }
     document.title =
       (home.value ? 'Java Concurrency' : playground.value ? 'Playground' : lesson.value.title) +
@@ -114,11 +119,11 @@ watch(
       <div class="side-top">
         <h2>Learning path</h2>
         <div class="flex items-center justify-between">
-          <span>Level 0 progress</span
-          ><strong>{{ progress.completed.length }} / {{ lessons.length }}</strong>
+          <span>Level {{ lesson.level }} progress</span
+          ><strong>{{ completed }} / {{ group.lessons.length }}</strong>
         </div>
         <div class="progress">
-          <div :style="{ width: (progress.completed.length / lessons.length) * 100 + '%' }"></div>
+          <div :style="{ width: (completed / group.lessons.length) * 100 + '%' }"></div>
         </div>
       </div>
       <div v-for="(level, i) in levels" :key="level" class="level">
@@ -136,16 +141,16 @@ watch(
           />
         </button>
         <template v-if="opened === i">
-          <div v-if="i === 0" class="lesson-list">
+          <div v-if="published[i]" class="lesson-list">
             <RouterLink
-              v-for="(l, j) in lessons"
+              v-for="l in published[i].lessons"
               :key="l.slug"
-              :to="path(j)"
-              :class="{ current: index === j && !playground }"
+              :to="'/learn/' + l.slug"
+              :class="{ current: lesson.slug === l.slug && !playground }"
               @click="menu = false"
             >
               <CircleCheck v-if="progress.completed.includes(l.slug)" :size="15" class="success" />
-              <span v-else-if="index === j && !playground" class="dot"></span>
+              <span v-else-if="lesson.slug === l.slug && !playground" class="dot"></span>
               <Circle v-else :size="14" />
               {{ l.title }}
             </RouterLink>
@@ -163,7 +168,8 @@ watch(
         <Playground v-else-if="playground" />
         <template v-else>
           <div class="meta flex items-center gap-2">
-            <span>Level 0</span><ChevronRight :size="14" />Lesson {{ lesson.number }}
+            <span>Level {{ lesson.level }}</span
+            ><ChevronRight :size="14" />Lesson {{ lesson.number }}
             <span class="duration flex items-center gap-1.5"
               ><Clock3 :size="14" />{{ lesson.minutes }} min</span
             >
@@ -189,9 +195,10 @@ watch(
             </RouterLink>
           </div>
           <template v-if="!tab">
-            <Timeline v-if="index === 0" />
+            <RunDemo v-if="live" :prediction="lesson.prediction" :answer="lesson.answer" />
+            <Timeline v-else-if="index === 0" />
             <article class="prose" v-html="marked.parse(lesson.text)"></article>
-            <div class="box" v-if="index > 0">
+            <div class="box" v-if="index > 0 && !live">
               <h2 class="flex items-center gap-2"><Layers :size="20" /> Explore the concept</h2>
               <p>{{ lesson.practice }}</p>
               <RouterLink v-if="index === 2 || index === 4" to="/playground"
@@ -203,7 +210,7 @@ watch(
           <section class="prose" v-else-if="tab === 'code'">
             <h2>{{ lesson.source }}.java</h2>
             <pre><code v-html="source"></code></pre>
-            <RouterLink to="/playground">Run in Live Demo →</RouterLink>
+            <RouterLink :to="live ? path(index) : '/playground'">Run in Live Demo →</RouterLink>
             <h2>Predict the outcome</h2>
             <p>{{ lesson.prediction }}</p>
             <details>
@@ -214,7 +221,12 @@ watch(
           <section v-else-if="tab === 'practice'" class="prose">
             <h2>Try it yourself</h2>
             <p>{{ lesson.practice }}</p>
-            <p>
+            <template v-if="live">
+              <RouterLink :to="path(index)">Open Live Demo →</RouterLink>
+              <p>From the repository root with JDK 25, run the source file directly.</p>
+              <pre><code>java backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java</code></pre>
+            </template>
+            <p v-else>
               <a :href="lab" target="_blank" rel="noopener">Local Java lab ↗</a> ·
               <RouterLink to="/playground">Browser playground →</RouterLink>
             </p>
@@ -233,7 +245,9 @@ watch(
               class="option"
               :class="{ correct: checked && n === lesson.correct }"
             >
-              <input type="radio" name="choice" v-model="choice" :value="n" :disabled="checked" />{{ o }}
+              <input type="radio" name="choice" v-model="choice" :value="n" :disabled="checked" />{{
+                o
+              }}
             </label>
             <button
               class="primary"
