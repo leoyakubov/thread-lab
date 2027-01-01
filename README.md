@@ -445,11 +445,39 @@ Batch → read / download → metadata → resize / thumbnail / compress → SHA
 
 Skip image processing for binary files. Time reads, transformations and writes independently. Start with local storage, then add controllable HTTP latency and database writes. Use a local mock metadata service with reproducible latency, errors and timeouts. Compare serial download and metadata lookup with fan-out and a join before processing. Exercise repeated I/O → CPU → I/O → CPU → I/O transitions and retain per-stage timings.
 
-| Extension | Operations | Focus |
+### File format roadmap
+
+The public Playground accepts JPEG and PNG uploads and generates binary buffers. It checks image headers and hashes the original bytes. The table describes the planned processing options for each input type. The new formats are roadmap items.
+
+| Input | Target operations | What to measure |
 | --- | --- | --- |
-| PDF, JSON, CSV | Parse, extract, compute statistics and hash | CPU, allocations and heap |
-| MP4 | Metadata, thumbnails, simulated transcoding and optionally FFmpeg | Long CPU and I/O stages |
-| ZIP | Bounded extraction, analysis and hashing | Work distribution and resource limits |
+| JPG / JPEG, PNG | Extract metadata, resize, generate thumbnails and hash outputs | CPU time and pixel buffer allocation |
+| Binary | Read and hash raw files alongside generated buffers | Baseline throughput and I/O latency |
+| PDF | Parse pages and extract text | Allocation rate and uneven page costs |
+| JSON | Parse, transform and compute statistics | Heap pressure and garbage collection |
+| CSV | Filter rows and aggregate partitions | Parallel reduction and partition skew |
+| TXT, LOG | Count words, search with regular expressions and analyze logs | Chunk boundaries and CPU scaling |
+| XML | Parse, validate and transform documents | Streaming versus in-memory parsing |
+| XLSX | Read sheets, aggregate rows and generate reports | Peak heap and parallel sheet processing |
+| WebP | Convert images between formats | Codec cost and CPU saturation |
+| MP4 | Read metadata, generate thumbnails and simulate transcoding, with optional local FFmpeg | Long-running jobs and cancellation |
+| MP3, WAV | Inspect audio metadata, convert formats and process samples | Buffering and CPU demand |
+| ZIP | Compress, extract within limits, analyze and hash entries | Work distribution and resource limits |
+| GZIP | Stream compression and decompression | Buffer size, throughput and backpressure |
+
+**Experiment Builder extensions.** Keep Generated Data and Upload Files. Add Remote Files from controlled sources, a format selector and a list of compatible operations per format. Add Custom to compose stages and Real Processing to run actual parsers, codecs and storage operations. Preserve the three synthetic profiles as repeatable baselines. For archives, cap entry count and expanded bytes and restrict extraction to the designated working directory.
+
+### Heterogeneous Workload
+
+**Planned local preset · 185 files.** Process 50 JPG images, 20 PDF documents, 10 MP4 videos, 100 JSON files and 5 ZIP archives in one run. For example, generate thumbnails for images, extract PDF text, simulate video transcoding, aggregate JSON statistics and hash archive entries. Keep the public upload limits unchanged.
+
+**Mixed** describes the order of I/O and compute stages within one task. **Heterogeneous Workload** describes the different kinds of tasks sharing one batch. A heterogeneous batch can include CPU-heavy, I/O-heavy and Mixed tasks at the same time.
+
+Use a versioned input manifest with stable file IDs, sizes, operations, input order and seed. Compare each result with its sequential reference. Keep the inputs and total worker budget fixed when changing scheduling policy. Report throughput, queue wait and end-to-end p50/p95/p99 by format alongside overall completion time. Repeat runs before interpreting tail latency for small groups.
+
+- **Level 3 · Executors.** Compare a shared FIFO pool with separate bounded pools for short and long tasks. Submit videos first, then interleave formats. Measure how long JSON tasks wait behind the videos.
+- **Level 4 · Fork/Join.** Compare static partitions with work stealing. Vary the split threshold and measure idle time and the last task to finish.
+- **Level 7 · Production scenarios.** Compare FIFO, priority scheduling and aging under sustained load. Check whether low-priority files starve and whether each format makes progress.
 
 ### Architecture and planned API
 
@@ -612,6 +640,8 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 
 ### Level 3 — Executors and coordination (Java 5+)
 
+- [ ] Measure head-of-line blocking with short and long jobs in the [Heterogeneous Workload](#heterogeneous-workload) preset.
+
 - [ ] Compare the teaching pool with Executor, ExecutorService and the existing Execution.fixedPool implementation. Explain why submitting all tasks before calling get() matters.
 - [ ] Compare Runnable, Callable, Future and ExecutorService results, failures and shutdown.
 - [ ] Tune fixed pools and examine uncontrolled cached pool growth.
@@ -629,6 +659,8 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 - [ ] Replace the synchronized counter with AtomicInteger and explain compare-and-set (CAS).
 
 ### Level 4 — Fork/Join (Java 7)
+
+- [ ] Test work stealing on uneven partitions in the [Heterogeneous Workload](#heterogeneous-workload) preset.
 
 - [ ] Explore recursive decomposition and work stealing with ForkJoinPool.
 - [ ] Coordinate starts, repeated barriers and dynamic participants with CountDownLatch, CyclicBarrier and Phaser.
@@ -653,6 +685,8 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 - [ ] Use Structured Concurrency (preview in JDK 25) to tie parallel subtasks to a single job. Compare failure and timeout behavior with CompletableFuture.
 
 ### Level 7 — Production scenarios
+
+- [ ] Measure fairness, priorities and starvation by file type in the [Heterogeneous Workload](#heterogeneous-workload) preset.
 
 - [ ] Compare blocking and rejection as bounded queues fill under backpressure.
 - [ ] Send 1,000 requests to a service limited to 20 requests per second. Control concurrency separately.
@@ -754,7 +788,8 @@ The first local live demo is available. The public demo connects Cloudflare Page
    - [x] Complete Level 2 with nine live memory model and teaching pool lessons.
    - [x] Ship the Workload Engine and Experiment Builder v1 with three profiles, stage timings and recent comparisons.
    - [ ] Next up is Level 3, covering JDK executors and coordination.
-8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
+8. [ ] **File processing.** Implement the [file format roadmap](#file-format-roadmap), operation selection, controlled remote inputs and the [Heterogeneous Workload](#heterogeneous-workload) preset across Levels 3, 4 and 7.
+9. [ ] **Dashboard and analysis.** Expand the Experiment Builder and add Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
 
 ### Engineering checklist
 

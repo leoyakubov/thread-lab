@@ -1,6 +1,74 @@
 <script setup lang="ts">
 import Pipeline from './Pipeline.vue'
 import { levels, published, repo } from './course'
+const formats = [
+  [
+    'JPG / JPEG, PNG',
+    'Extract metadata, resize, generate thumbnails and hash outputs',
+    'CPU time and pixel buffer allocation',
+  ],
+  [
+    'Binary',
+    'Read and hash raw files alongside generated buffers',
+    'Baseline throughput and I/O latency',
+  ],
+  ['PDF', 'Parse pages and extract text', 'Allocation rate and uneven page costs'],
+  ['JSON', 'Parse, transform and compute statistics', 'Heap pressure and garbage collection'],
+  ['CSV', 'Filter rows and aggregate partitions', 'Parallel reduction and partition skew'],
+  [
+    'TXT, LOG',
+    'Count words, search with regular expressions and analyze logs',
+    'Chunk boundaries and CPU scaling',
+  ],
+  ['XML', 'Parse, validate and transform documents', 'Streaming versus in-memory parsing'],
+  [
+    'XLSX',
+    'Read sheets, aggregate rows and generate reports',
+    'Peak heap and parallel sheet processing',
+  ],
+  ['WebP', 'Convert images between formats', 'Codec cost and CPU saturation'],
+  [
+    'MP4',
+    'Read metadata, generate thumbnails and simulate transcoding, with optional local FFmpeg',
+    'Long-running jobs and cancellation',
+  ],
+  [
+    'MP3, WAV',
+    'Inspect audio metadata, convert formats and process samples',
+    'Buffering and CPU demand',
+  ],
+  [
+    'ZIP',
+    'Compress, extract within limits, analyze and hash entries',
+    'Work distribution and resource limits',
+  ],
+  ['GZIP', 'Stream compression and decompression', 'Buffer size, throughput and backpressure'],
+]
+const batch = [
+  ['JPG', 50],
+  ['PDF', 20],
+  ['MP4', 10],
+  ['JSON', 100],
+  ['ZIP', 5],
+] as const
+const total = batch.reduce((sum, [, count]) => sum + count, 0)
+const experiments = [
+  [
+    3,
+    'Executors',
+    'Compare a shared FIFO pool with separate bounded pools for short and long tasks. Submit videos first, then interleave formats. Measure how long JSON tasks wait behind the videos.',
+  ],
+  [
+    4,
+    'Fork/Join',
+    'Compare static partitions with work stealing. Vary the split threshold and measure idle time and the last task to finish.',
+  ],
+  [
+    7,
+    'Production scenarios',
+    'Compare FIFO, priority scheduling and aging under sustained load. Check whether low-priority files starve and whether each format makes progress.',
+  ],
+]
 const evolution = [
   'Set a sequential baseline and separate CPU work from simulated waits.',
   'Run one platform thread per generated input and coordinate a bounded queue.',
@@ -72,6 +140,50 @@ const frameworks = [
       blocking I/O. Select a stage to see its cost and whether it runs today.
     </p>
     <Pipeline />
+    <h2>File format roadmap</h2>
+    <p>
+      Today the Playground accepts JPG and PNG uploads or generates binary buffers. We plan to add
+      controlled remote inputs and let you choose operations for each format. Custom will let you
+      compose stages. Real Processing will run parsers and codecs alongside the existing synthetic
+      experiments.
+    </p>
+    <details class="formats">
+      <summary>Planned file operations and measurements</summary>
+      <dl>
+        <div v-for="[name, operation, focus] in formats" :key="name">
+          <dt>{{ name }}</dt>
+          <dd>
+            {{ operation }}<small>{{ focus }}</small>
+          </dd>
+        </div>
+      </dl>
+    </details>
+    <div class="box heterogeneous">
+      <div class="kicker">Planned local experiment · {{ total }} files</div>
+      <h2>Heterogeneous Workload</h2>
+      <p>
+        What happens to a tiny JSON file when ten videos arrive first? The live
+        <strong>Mixed</strong> profile combines waits and computation inside each task. This planned
+        experiment puts different file types and processing costs in the same queue.
+      </p>
+      <figure>
+        <figcaption>Sample batch by file count</figcaption>
+        <div v-for="[format, count] in batch" :key="format" class="file-share">
+          <strong>{{ format }}</strong
+          ><span aria-hidden="true"><i :style="{ width: (100 * count) / total + '%' }"></i></span
+          ><b>{{ count }}</b>
+        </div>
+      </figure>
+      <p>
+        Keep the same files and worker budget across strategies. Verify each output against the
+        sequential run. Compare throughput, time in the queue and completion latency by format. A
+        fast batch can still hide a long wait for small files.
+      </p>
+      <p v-for="[level, title, description] in experiments" :key="level">
+        <strong>Level {{ level }} · {{ title }}.</strong> {{ description }}
+      </p>
+      <a :href="repo + '#heterogeneous-workload'">Read the experiment plan ↗</a>
+    </div>
     <h2>Architecture</h2>
     <p>
       Spring Boot handles HTTP, upload validation, cancellation and event streaming. It starts a
@@ -190,11 +302,68 @@ const frameworks = [
     <p>
       The planned dashboard will connect CPU, heap and queue measurements to individual stages. The
       <a :href="repo + '#roadmap'">engineering roadmap</a> tracks these features and the remaining
-      image operations.
+      file processing experiments.
     </p>
   </section>
 </template>
 <style scoped>
+.formats dl > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 3fr;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.formats dt,
+figcaption {
+  color: var(--text);
+  font-weight: 650;
+}
+.formats small {
+  display: block;
+  color: var(--muted);
+}
+.heterogeneous h2 {
+  margin-top: 8px;
+}
+figure {
+  background: var(--side);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 18px 0;
+}
+figcaption {
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+.file-share {
+  display: grid;
+  grid-template-columns: 48px 1fr 32px;
+  gap: 10px;
+  align-items: center;
+  font: 500 13px/2 var(--mono);
+}
+.file-share span,
+.file-share i {
+  display: block;
+  border-radius: 4px;
+  height: 10px;
+  background: var(--tint);
+}
+.file-share i {
+  background: var(--brand);
+}
+.file-share b {
+  text-align: right;
+}
+@media (max-width: 540px) {
+  .formats dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
 .strategies {
   display: grid;
   grid-template-columns: 1fr 1fr;
