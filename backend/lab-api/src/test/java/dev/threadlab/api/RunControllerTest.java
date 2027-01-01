@@ -6,6 +6,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.*;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(15)
@@ -70,8 +71,17 @@ class RunControllerTest {
         assertEquals(8, lines.size());
         assertTrue(lines.getFirst().contains("\"start\""));
         var states = java.util.List.of("NEW", "RUNNABLE", "BLOCKED", "WAITING", "TIMED_WAITING", "TERMINATED");
+        var mapper = JsonMapper.builder().build();
+        long workerId = -1;
         for (int i = 0; i < states.size(); i++) {
-            assertTrue(lines.get(i + 1).contains("\"workerState\":\"" + states.get(i) + "\""));
+            var event = mapper.readTree(lines.get(i + 1).substring("data:".length()));
+            assertEquals("observation", event.required("type").asString());
+            var point = event.required("point");
+            assertEquals(states.get(i), point.required("workerState").asString());
+            long id = point.required("threadId").asLong();
+            if (i == 0) workerId = id;
+            assertTrue(id > 0);
+            assertEquals(workerId, id, "Worker changed at " + states.get(i));
         }
         assertTrue(lines.getLast().contains("\"verified\""));
     }
