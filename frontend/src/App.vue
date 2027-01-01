@@ -11,7 +11,6 @@ import {
   ChevronRight,
   ChevronLeft,
   Clock3,
-  Check,
   CircleCheck,
   Circle,
   CodeXml,
@@ -19,7 +18,7 @@ import {
   Menu,
   X,
   Brain,
-  Layers,
+  MessagesSquare,
 } from '@lucide/vue'
 import { marked } from 'marked'
 import hljs from 'highlight.js/lib/core'
@@ -28,6 +27,7 @@ import { levels, published, lessons, useProgress, repo, lab } from './course'
 import ClassicDemo from './ClassicDemo.vue'
 import SleepAndJoinDemo from './SleepAndJoinDemo.vue'
 import RunDemo from './RunDemo.vue'
+import LevelGuide from './LevelGuide.vue'
 import Home from './Home.vue'
 import Timeline from './Timeline.vue'
 import Playground from './Playground.vue'
@@ -39,10 +39,12 @@ const opened = ref(0)
 const choice = ref(-1)
 const checked = ref(false)
 const tabs = [
-  { name: 'Overview', icon: BookOpen, slug: '' },
+  { name: 'Theory', icon: BookOpen, slug: '' },
   { name: 'Code', icon: CodeXml, slug: 'code' },
+  { name: 'Live Demo', icon: FlaskConical, slug: 'demo' },
   { name: 'Practice', icon: ListChecks, slug: 'practice' },
   { name: 'Quiz', icon: Brain, slug: 'quiz' },
+  { name: 'Interview', icon: MessagesSquare, slug: 'interview' },
 ]
 const home = computed(() => route.path === '/')
 const playground = computed(() => route.path === '/playground')
@@ -53,8 +55,10 @@ const index = computed(() =>
   ),
 )
 const lesson = computed(() => lessons[index.value])
-const group = computed(() => published[lesson.value.level])
-const completed = computed(() => progress.count(lesson.value.level))
+const guide = computed(() => route.params.level !== undefined)
+const levelId = computed(() => (guide.value ? Number(route.params.level) : lesson.value.level))
+const group = computed(() => published[levelId.value])
+const completed = computed(() => progress.count(levelId.value))
 const live = computed(() => lesson.value.level > 0)
 const resume = ref(lessons.findIndex((l) => l.slug === localStorage.getItem('last-lesson')))
 const done = computed(() => progress.completed.includes(lesson.value.slug))
@@ -71,14 +75,19 @@ watch(
     menu.value = false
     choice.value = -1
     checked.value = false
+    opened.value = levelId.value
     if (route.params.slug) {
       resume.value = index.value
       localStorage.setItem('last-lesson', lesson.value.slug)
-      opened.value = lesson.value.level
     }
     document.title =
-      (home.value ? 'Java Concurrency' : playground.value ? 'Playground' : lesson.value.title) +
-      ' · ThreadLab'
+      (home.value
+        ? 'Java Concurrency'
+        : playground.value
+          ? 'Playground'
+          : guide.value
+            ? group.value.title + ' · ' + route.params.section
+            : lesson.value.title) + ' · ThreadLab'
   },
   { immediate: true },
 )
@@ -105,7 +114,9 @@ watch(
       >
       <nav class="flex items-center">
         <RouterLink class="home-link" to="/" :class="{ active: home }">Home</RouterLink>
-        <RouterLink :to="path(Math.max(0, resume))" :class="{ active: !home && !playground }"
+        <RouterLink
+          :to="resume < 0 ? '/level/0/theory' : path(resume)"
+          :class="{ active: !home && !playground }"
           ><BookOpen :size="18" />Learn</RouterLink
         >
         <RouterLink to="/playground" :class="{ active: playground }"
@@ -124,7 +135,7 @@ watch(
       <div class="side-top">
         <h2>Learning path</h2>
         <div class="flex items-center justify-between">
-          <span>Level {{ lesson.level }} progress</span
+          <span>Level {{ levelId }} progress</span
           ><strong>{{ completed }} / {{ group.lessons.length }}</strong>
         </div>
         <div class="progress">
@@ -147,18 +158,24 @@ watch(
         </button>
         <template v-if="opened === i">
           <div v-if="published[i]" class="lesson-list">
+            <RouterLink :to="'/level/' + i + '/theory'" active-class="current"
+              ><BookOpen :size="15" />Level theory</RouterLink
+            >
             <RouterLink
               v-for="l in published[i].lessons"
               :key="l.slug"
               :to="'/learn/' + l.slug"
-              :class="{ current: lesson.slug === l.slug && !playground }"
+              :class="{ current: lesson.slug === l.slug && !guide }"
               @click="menu = false"
             >
               <CircleCheck v-if="progress.completed.includes(l.slug)" :size="15" class="success" />
-              <span v-else-if="lesson.slug === l.slug && !playground" class="dot"></span>
+              <span v-else-if="lesson.slug === l.slug && !guide" class="dot"></span>
               <Circle v-else :size="14" />
               {{ l.title }}
             </RouterLink>
+            <RouterLink :to="'/level/' + i + '/assessment'" active-class="current"
+              ><ListChecks :size="15" />Level assessment</RouterLink
+            >
           </div>
           <div v-else class="planned">
             Lessons in development.
@@ -171,9 +188,15 @@ watch(
       <div class="page" :key="route.path">
         <Home v-if="home" :resume="resume" />
         <Playground v-else-if="playground" />
+        <LevelGuide
+          v-else-if="guide"
+          :level="levelId"
+          :assessment="route.params.section === 'assessment'"
+        />
         <template v-else>
           <div class="meta flex items-center gap-2">
-            <span>Level {{ lesson.level }}</span
+            <RouterLink :to="'/level/' + levelId + '/theory'"
+              >Level {{ lesson.level }} theory</RouterLink
             ><ChevronRight :size="14" />Lesson {{ lesson.number }}
             <span class="duration flex items-center gap-1.5"
               ><Clock3 :size="14" />{{ lesson.minutes }} min</span
@@ -200,6 +223,13 @@ watch(
             </RouterLink>
           </div>
           <template v-if="!tab">
+            <article class="prose" v-html="marked.parse(lesson.text)"></article>
+            <div class="guide-links">
+              <RouterLink :to="path(index, 'code')">Explore code →</RouterLink
+              ><RouterLink :to="path(index, 'demo')">Open Live Demo →</RouterLink>
+            </div>
+          </template>
+          <template v-else-if="tab === 'demo'">
             <SleepAndJoinDemo
               v-if="lesson.slug === 'sleep-and-join'"
               :prediction="lesson.prediction"
@@ -220,16 +250,19 @@ watch(
               :prediction="lesson.prediction"
               :answer="lesson.answer"
             />
-            <Timeline v-else-if="index === 0" />
-            <article class="prose" v-html="marked.parse(lesson.text)"></article>
-            <div class="box" v-if="index > 0 && !live">
-              <h2 class="flex items-center gap-2"><Layers :size="20" /> Explore the concept</h2>
-              <p>{{ lesson.practice }}</p>
-              <RouterLink v-if="index === 2 || index === 4" to="/playground"
-                >Open Playground →</RouterLink
-              >
-              <a v-else :href="lab" target="_blank" rel="noopener">Open Java lab ↗</a>
-            </div>
+            <template v-else>
+              <Timeline v-if="index === 0" />
+              <div class="box">
+                <h2>Shared batch experiment</h2>
+                <p>{{ lesson.practice }}</p>
+                <p>{{ lesson.prediction }}</p>
+                <details>
+                  <summary>Explain the prediction</summary>
+                  {{ lesson.answer }}
+                </details>
+              </div>
+              <Playground embedded />
+            </template>
           </template>
           <section class="prose" v-else-if="tab === 'code'">
             <h2>{{ lesson.source }}.java</h2>
@@ -259,7 +292,7 @@ watch(
               </h2>
               <pre><code v-html="probeSource"></code></pre>
             </template>
-            <RouterLink :to="live ? path(index) : '/playground'">Run in Live Demo →</RouterLink>
+            <RouterLink :to="path(index, 'demo')">Run in Live Demo →</RouterLink>
             <h2>Predict the outcome</h2>
             <p>{{ lesson.prediction }}</p>
             <details>
@@ -271,7 +304,7 @@ watch(
             <h2>Try it yourself</h2>
             <p>{{ lesson.practice }}</p>
             <template v-if="live">
-              <RouterLink :to="path(index)">Open Live Demo →</RouterLink>
+              <RouterLink :to="path(index, 'demo')">Open Live Demo →</RouterLink>
               <p>
                 Run from the repository root with JDK 25{{
                   lesson.predictions ? ' in a POSIX shell or WSL' : ''
@@ -285,8 +318,10 @@ java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/cla
             </template>
             <p v-else>
               <a :href="lab" target="_blank" rel="noopener">Local Java lab ↗</a> ·
-              <RouterLink to="/playground">Browser playground →</RouterLink>
+              <RouterLink :to="path(index, 'demo')">Open Live Demo →</RouterLink>
             </p>
+          </section>
+          <section v-else-if="tab === 'interview'" class="prose">
             <h2>Interview question</h2>
             <p>{{ lesson.interview }}</p>
             <details>
@@ -356,16 +391,15 @@ java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/cla
             <RouterLink v-if="index" :to="path(index - 1)"
               ><ChevronLeft :size="16" /> Previous lesson</RouterLink
             >
-            <button
-              v-if="!done && index === lessons.length - 1"
-              class="ml-auto primary"
-              @click="progress.toggle(lesson.slug)"
-            >
-              <Check :size="16" />Mark complete
-            </button>
-            <RouterLink v-if="index + 1 < lessons.length" class="ml-auto" :to="path(index + 1)"
+            <RouterLink
+              v-if="lesson.slug !== group.lessons.at(-1)?.slug"
+              class="ml-auto"
+              :to="path(index + 1)"
               >Next lesson <ChevronRight :size="16"
             /></RouterLink>
+            <RouterLink v-else class="ml-auto" :to="'/level/' + levelId + '/assessment'"
+              >Level assessment →</RouterLink
+            >
           </div>
         </template>
       </div>
@@ -374,7 +408,7 @@ java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/cla
       <RouterLink to="/" class="flex items-center gap-2"
         ><img src="/thread.svg" width="24" alt="" />ThreadLab</RouterLink
       >
-      <RouterLink :to="path(Math.max(0, resume))">Learn</RouterLink>
+      <RouterLink :to="resume < 0 ? '/level/0/theory' : path(resume)">Learn</RouterLink>
       <RouterLink to="/playground">Playground</RouterLink>
       <a :href="repo + '#roadmap'" target="_blank" rel="noopener">Roadmap</a>
       <a :href="repo" target="_blank" rel="noopener">GitHub ↗</a>

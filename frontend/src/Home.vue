@@ -15,7 +15,9 @@ const progress = useProgress()
         in your browser.
       </p>
       <div class="flex flex-wrap gap-3">
-        <RouterLink :to="'/learn/' + lessons[Math.max(0, resume)].slug" class="primary"
+        <RouterLink
+          :to="resume < 0 ? '/level/0/theory' : '/learn/' + lessons[resume].slug"
+          class="primary"
           >{{ resume < 0 ? 'Start learning' : 'Continue learning' }} <ArrowRight :size="17"
         /></RouterLink>
         <RouterLink to="/playground" class="secondary"><Play :size="15" />Live demo</RouterLink>
@@ -134,6 +136,10 @@ const progress = useProgress()
         <h2>{{ level.title }}</h2>
       </div>
       <span>{{ progress.count(i) }} / {{ level.lessons.length }} complete</span>
+    </div>
+    <div class="guide-links">
+      <RouterLink :to="'/level/' + i + '/theory'">Read level theory →</RouterLink
+      ><RouterLink :to="'/level/' + i + '/assessment'">Level assessment →</RouterLink>
     </div>
     <div class="course-list">
       <RouterLink v-for="item in level.lessons" :key="item.slug" :to="'/learn/' + item.slug">

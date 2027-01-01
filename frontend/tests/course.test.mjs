@@ -71,3 +71,22 @@ for (const lesson of lessons) {
     )
   })
 }
+
+for (const level of [base, classic, memory]) {
+  test('Level guide and assessment for ' + level[0].content, () => {
+    const directory = level[0].content
+    const theory = read(directory + 'theory.md')
+    assert.equal(theory.split('<!-- model -->').length, 2)
+    assert.match(theory, /^## Interview questions$/m)
+    assert.match(theory, /^```java$/m)
+    const questions = JSON.parse(read(directory + 'assessment.json'))
+    assert.ok(questions.length >= 5)
+    assert.equal(new Set(questions.map((q) => q.question)).size, questions.length)
+    for (const q of questions) {
+      assert.ok(q.question.trim() && q.why.trim())
+      assert.ok(q.options.length >= 2 && q.options[q.correct])
+      assert.equal(new Set(q.options).size, q.options.length)
+      assert.ok(level.some((l) => l.slug === q.review))
+    }
+  })
+}

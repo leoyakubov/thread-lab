@@ -74,8 +74,21 @@ export const lessons = manifests.flatMap((level, levelIndex) =>
   }),
 )
 
+type Question = {
+  question: string
+  options: string[]
+  correct: number
+  why: string
+  review: string
+}
+const assessments = import.meta.glob('../../content/levels/*/assessment.json', {
+  eager: true,
+  import: 'default',
+}) as Record<string, Question[]>
 export const published = manifests.map((level, i) => ({
   title: level.title,
+  theory: texts['../../content/levels/' + level.folder + '/theory.md'],
+  questions: assessments['../../content/levels/' + level.folder + '/assessment.json'],
   lessons: lessons.filter((lesson) => lesson.level === i),
 }))
 

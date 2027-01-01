@@ -1,0 +1,57 @@
+[
+  {
+    "question": "Twelve tasks run on a fixed pool of two workers. What can be reused?",
+    "options": [
+      "The workers across tasks",
+      "The same stack frame for every invocation",
+      "One process per task"
+    ],
+    "correct": 0,
+    "why": "A worker can return from one task and take another without ending its thread.",
+    "review": "process-vs-thread"
+  },
+  {
+    "question": "Two workers hold local references to the same array. What is shared?",
+    "options": [
+      "Their complete stacks",
+      "The array elements",
+      "Every local variable"
+    ],
+    "correct": 1,
+    "why": "Each invocation owns its reference variable. Both references can reach the same elements.",
+    "review": "stack-vs-heap"
+  },
+  {
+    "question": "A single core alternates between two computations. What does this show?",
+    "options": [
+      "Parallel CPU execution",
+      "Two processes are required",
+      "Concurrency through interleaving"
+    ],
+    "correct": 2,
+    "why": "The lifetimes overlap even though just one computation runs at a time.",
+    "review": "concurrency-vs-parallelism"
+  },
+  {
+    "question": "Why can another worker help during a network wait?",
+    "options": [
+      "It can use otherwise idle CPU time",
+      "It removes network latency",
+      "It increases the clock rate"
+    ],
+    "correct": 0,
+    "why": "A blocked task can leave execution capacity for unrelated work.",
+    "review": "cpu-scheduling"
+  },
+  {
+    "question": "Twenty requests finish in five seconds. What can you conclude?",
+    "options": [
+      "Every request took 250 ms",
+      "Throughput averaged four requests per second",
+      "All requests ran simultaneously"
+    ],
+    "correct": 1,
+    "why": "Batch throughput alone cannot tell you individual latencies.",
+    "review": "cpu-vs-io"
+  }
+]

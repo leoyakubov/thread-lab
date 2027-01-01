@@ -1,0 +1,57 @@
+[
+  {
+    "question": "Two workers each increment a volatile counter once from zero. Which total is possible?",
+    "options": [
+      "Only two",
+      "One or two",
+      "Only zero"
+    ],
+    "correct": 1,
+    "why": "Both may read zero before either writes. An atomic increment closes that gap.",
+    "review": "volatile-counter"
+  },
+  {
+    "question": "A child writes a plain result. When can the parent rely on that write, assuming no other writes?",
+    "options": [
+      "After detecting child termination with join",
+      "After sleeping for one second",
+      "As soon as start returns"
+    ],
+    "correct": 0,
+    "why": "Termination detection connects the child actions to the subsequent parent read.",
+    "review": "happens-before"
+  },
+  {
+    "question": "Both store-buffering reads are zero. Which configuration rules that out?",
+    "options": [
+      "Plain fields with long waits",
+      "Plain fields with more trials",
+      "Both fields volatile"
+    ],
+    "correct": 2,
+    "why": "A double zero would force a cycle in the total synchronization order.",
+    "review": "store-buffering"
+  },
+  {
+    "question": "A release flag is written before the payload. What does a matching acquire guarantee for that later write?",
+    "options": [
+      "Always the new payload",
+      "No publication guarantee for the later write",
+      "Always the old payload"
+    ],
+    "correct": 1,
+    "why": "Only preceding writes travel through this release. Move the payload before the signal.",
+    "review": "release-acquire"
+  },
+  {
+    "question": "A builder keeps editing a list of strings. How can a published job retain its version?",
+    "options": [
+      "Copy the list before safely publishing the job",
+      "Only mark the list reference final",
+      "Wrap the same list in a read-only view"
+    ],
+    "correct": 0,
+    "why": "An immutable copy separates the snapshot from the mutable source. Strings themselves are immutable.",
+    "review": "safe-publication"
+  }
+]

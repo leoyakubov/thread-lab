@@ -1,0 +1,57 @@
+[
+  {
+    "question": "A platform thread is NEW. You call run directly. Who executes the task?",
+    "options": [
+      "A new worker",
+      "The calling thread",
+      "The OS scheduler thread"
+    ],
+    "correct": 1,
+    "why": "Only start schedules the new thread. A direct run is an ordinary method call.",
+    "review": "run-vs-start"
+  },
+  {
+    "question": "A worker sleeps inside a synchronized block. Can another thread enter using that monitor?",
+    "options": [
+      "Yes, immediately",
+      "Only if its priority is higher",
+      "No, the sleeping worker retains ownership"
+    ],
+    "correct": 2,
+    "why": "Sleep does not release monitors. Object.wait releases the monitor it waits on.",
+    "review": "sleep-and-join"
+  },
+  {
+    "question": "A task catches InterruptedException but cannot propagate it. How can it cooperate with cancellation?",
+    "options": [
+      "Restore interrupt status and exit after cleanup",
+      "Ignore it and restart the wait",
+      "Call start on the same thread"
+    ],
+    "correct": 0,
+    "why": "Interruptible waits can clear the flag when they throw. Restore it for the caller.",
+    "review": "interruption"
+  },
+  {
+    "question": "Two workers need locks A and B. What removes the circular dependency here?",
+    "options": [
+      "Extra sleep between acquisitions",
+      "A common acquisition order",
+      "More worker threads"
+    ],
+    "correct": 1,
+    "why": "Acquiring A before B on both paths prevents a cycle involving these two locks.",
+    "review": "deadlocks"
+  },
+  {
+    "question": "A consumer wakes after notifyAll. What must it do before removal?",
+    "options": [
+      "Trust that it owns a job",
+      "Release the lock and check later",
+      "Recheck the predicate under the monitor"
+    ],
+    "correct": 2,
+    "why": "Another contender may have removed the item first.",
+    "review": "producer-consumer"
+  }
+]

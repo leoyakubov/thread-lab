@@ -1027,3 +1027,39 @@ input {
     gap: 9px;
   }
 }
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--brand);
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin: 20px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.meta a {
+  color: var(--brand);
+}
+.tabs {
+  flex-wrap: wrap;
+  gap: 0 clamp(10px, 1.7vw, 24px);
+}
+@media (max-width: 750px) {
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+  }
+  .tabs a {
+    justify-content: center;
+    padding: 10px 0;
+  }
+  .lesson-footer {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}

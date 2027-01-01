@@ -4,12 +4,16 @@ import { createRouter, createWebHashHistory, RouterView } from 'vue-router'
 import App from './App.vue'
 import { checkJvm } from './api'
 import './style.css'
-import { lessons } from './course'
+import { lessons, published } from './course'
 
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', component: App },
+    {
+      path: `/level/:level(${published.map((_, i) => i).join('|')})/:section(theory|assessment)`,
+      component: App,
+    },
     { path: '/learn/:slug/:tab?', component: App },
     { path: '/playground', component: App },
     {

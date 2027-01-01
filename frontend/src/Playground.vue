@@ -4,6 +4,7 @@ import { Play, Square, CircleCheck, Activity } from '@lucide/vue'
 import { lab } from './course'
 import { checkJvm, origin, streamRun, BusyError } from './api'
 
+defineProps<{ embedded?: boolean }>()
 type Phase = 'sequential' | 'pool'
 interface Task {
   task: number
@@ -115,7 +116,7 @@ onUnmounted(() => {
         java ? 'Java ' + java + ' connected' : connecting ? 'Starting JVM…' : 'API offline'
       }}</span>
     </div>
-    <h1>Playground</h1>
+    <h1 v-if="!embedded">Playground</h1>
     <p class="intro">
       Run the same batch sequentially and on a fixed thread pool. Each Java task waits, then
       computes a SHA-256 digest.

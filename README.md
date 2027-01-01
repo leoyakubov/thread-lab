@@ -4,7 +4,7 @@
 
 ThreadLab uses a batch media pipeline to explore how Java applications behave under load. Run the same work with different execution strategies, check the results, and explain the trade-offs using measurements. Each lab also provides material for senior Java backend interviews.
 
-**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with [Thread and Runnable](https://thread-lab.pages.dev/#/learn/run-vs-start) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API and CLI run the same Java experiments. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
+**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with the [execution fundamentals guide](https://thread-lab.pages.dev/#/level/0/theory) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API and CLI run the same Java experiments. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
 
 [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
@@ -22,7 +22,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The Level 0 diagram is a slowed illustration. Lessons 1.1–1.12 and 2.1–2.9 replay observations from a Java process. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
+Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The theory diagrams run locally. The Level 0 Live Demo tabs share the Playground batch experiment. Lesson 0.1 also includes a slowed illustration. Lessons 1.1–1.12 and 2.1–2.9 replay observations from a Java process. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
 
 Run `npm test` to validate lesson metadata, Markdown and Java references. Run `npm run build` to run these checks, type-check Vue and build `frontend/dist`. Build from a full checkout because the frontend imports sibling content and Java sources.
 
@@ -114,6 +114,18 @@ Keep Spring out of the execution core. Isolate JDK 25 Structured Concurrency exa
 
 The website aims to teach the complete course in English. A visitor should be able to follow a lesson, make a prediction, run an experiment and check their reasoning without opening a chat or installing Java.
 
+### Level guides and assessments
+
+Start with **Read level theory** on the home page or **Level theory** in the course menu. Use **In this chapter** to jump to a topic. The models are browser simulations that work without Spring Boot. Use a lesson’s **Live Demo** tab to run Java and compare the observations with the theory.
+
+| Guide | Interactive model | Self-check |
+| --- | --- | --- |
+| [0 · Execution Fundamentals](https://thread-lab.pages.dev/#/level/0/theory) | Change CPU capacity and I/O delay. Compare elapsed ticks and simultaneous execution for two jobs. | [Level 0 assessment](https://thread-lab.pages.dev/#/level/0/assessment) |
+| [1 · Classic Threads](https://thread-lab.pages.dev/#/level/1/theory) | Step through a queue handoff. Track the owner, wait set and consumer around notification and reacquisition. | [Level 1 assessment](https://thread-lab.pages.dev/#/level/1/assessment) |
+| [2 · Java Memory Model](https://thread-lab.pages.dev/#/level/2/theory) | Change flag semantics and the order of writes. Decide whether a reader that sees true must see 42. | [Level 2 assessment](https://thread-lab.pages.dev/#/level/2/assessment) |
+
+Each assessment has five questions, feedback, review links and unlimited retries. Scores last only while the assessment is open. Taking an assessment is optional. Only **Mark complete** changes lesson progress.
+
 The first five lessons are **0.1 Process vs Thread**, **0.2 Stack vs Heap**, **0.3 Concurrency vs Parallelism**, **0.4 CPU and the OS Scheduler**, and **0.5 CPU-bound vs I/O-bound**. Later lessons follow the [curriculum](#curriculum).
 
 Each lesson pairs theory with an interactive visualization, syntax-highlighted Java, an output prediction, a practical exercise, common mistakes, a repeatable quiz with explanations, interview questions and a summary. The Code tab links to the running experiment. Source highlighting tied to individual execution events is planned. Label browser simulations, recorded replays and live JVM results distinctly.
@@ -122,10 +134,10 @@ Store content in Git under `content/levels/<level>/`. Use a level manifest to or
 
 ### Lesson 1.1 walkthrough
 
-1. Open [Thread and Runnable](https://thread-lab.pages.dev/#/learn/run-vs-start). Predict which thread runs each call and choose **Run Java**.
+1. Open [Thread and Runnable](https://thread-lab.pages.dev/#/learn/run-vs-start/demo) in **Live Demo**. Predict which thread runs each call and choose **Run Java**.
 2. Follow the two lanes. **Pause**, **Step** and **Replay** inspect the same five observations. The spacing represents event order. It does not measure elapsed time or CPU usage. **Run again** starts a new JVM experiment.
 3. Compare the thread IDs. The caller runs the first task directly. The worker stays `NEW` until `start()` schedules it. The second task runs on `worker-1`. After `join()`, the caller sees `TERMINATED`.
-4. Read the **Code** tab, try the local changes under **Practice**, explain the interview answer, then retry the **Quiz**. The overview covers the JVM mechanics, common mistakes and modern alternatives.
+4. Read the **Code** tab, try the local changes under **Practice**, retry the **Quiz** and compare your answer in **Interview**. The **Theory** tab covers the JVM mechanics, common mistakes and modern alternatives.
 
 Run the [same source](backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java) from the repository root with JDK 25:
 
@@ -137,7 +149,7 @@ The local caller is `main`. The API uses a named `demo-…` platform thread. Nam
 
 ### Lesson 1.2 walkthrough
 
-Open [Thread Lifecycle](https://thread-lab.pages.dev/#/learn/thread-lifecycle). Predict what happens when the worker tries to enter a monitor held by the observer, then choose **Run Java**. Follow the same worker ID through all six [Java thread states](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.State.html).
+Open [Thread Lifecycle](https://thread-lab.pages.dev/#/learn/thread-lifecycle/demo). Predict what happens when the worker tries to enter a monitor held by the observer, then choose **Run Java**. Follow the same worker ID through all six [Java thread states](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.State.html).
 
 | Snapshot | What the JVM observed | What allows progress |
 | --- | --- | --- |
@@ -161,7 +173,7 @@ The observer checks `getState()` with bounded waits. A missed sample fails the r
 
 ### Lesson 1.3 walkthrough
 
-Open [Sleep and Join](https://thread-lab.pages.dev/#/learn/sleep-and-join). Each batch starts three fresh platform threads. The workers call `Thread.sleep()` for 300, 200 and 100 ms respectively. Predict which strategy allows overlap, then choose **Run Java**.
+Open [Sleep and Join](https://thread-lab.pages.dev/#/learn/sleep-and-join/demo). Each batch starts three fresh platform threads. The workers call `Thread.sleep()` for 300, 200 and 100 ms respectively. Predict which strategy allows overlap, then choose **Run Java**.
 
 | Strategy | Caller behavior | Expected elapsed time |
 | --- | --- | --- |
@@ -181,7 +193,7 @@ curl -N -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/ex
 
 ### Lessons 1.4–1.12
 
-Choose a prediction, then select **Run Java**. The API runs a fixed experiment. After a complete response, the browser replays the recorded events in order. The spacing between steps is illustrative. Use the numbered controls to inspect a step, or expand **JVM observations** for the full trace. **Replay** stays local. **Run again** starts a fresh experiment.
+In **Live Demo**, choose a prediction, then select **Run Java**. The API runs a fixed experiment. After a complete response, the browser replays the recorded events in order. The spacing between steps is illustrative. Use the numbered controls to inspect a step, or expand **JVM observations** for the full trace. **Replay** stays local. **Run again** starts a fresh experiment.
 
 | Lesson | Experiment slug | What to inspect |
 | --- | --- | --- |
@@ -322,19 +334,26 @@ Store configuration, code revision, summary, metric samples and events relative 
 
 ## Lab format
 
-Each lab ships in a small commit with a description, runnable example, tests and findings. Follow the cycle of theory, design, implementation, code review, execution, visualization, documentation and interview practice.
+### Standard for every level
 
-| Tab | Content |
+Use the same sequence for Levels 0–2 and every new level. Begin with a level guide, teach through individual lessons and finish with a self-assessment.
+
+1. Add `theory.md` alongside `level.json` in the level directory. Introduce a concrete problem, define terms, trace a Java example, explain JVM mechanics and guarantees, and cover pitfalls, alternatives and interview questions. Include primary references. Use second-level headings for the chapter menu.
+2. Insert one `<!-- model -->` marker at the relevant point in the guide. Implement that level’s interactive diagram in `frontend/src/ConceptModel.vue`. Let readers vary an assumption or advance a scenario, then explain the resulting state. Label simulations separately from observed JVM events.
+3. Register the manifest in `frontend/src/course.ts`, remove the matching planned placeholder and include the level in `frontend/tests/course.test.mjs`. Keep existing lesson slugs stable. Each lesson uses the six tabs below.
+4. Add `assessment.json` with at least five distinct scenarios. Each entry supplies a question, options, a zero-based correct index, an explanation in `why` and a same-level lesson slug in `review`. Check that retries reset answers and leave completion intact.
+5. Run the frontend build and the relevant Java tests. Check links, model controls, mobile layout, live execution and assessment feedback before publishing. Update the curriculum and guide links.
+
+| Lesson tab | Content |
 | --- | --- |
-| Theory | Problem, JVM mechanics and guarantees |
-| Implementation | Minimal snippet, complete class, line-by-line explanation and test link |
-| Playground | Inputs, prediction, execution and cancellation |
-| Visualization | Threads, tasks, queues and bottlenecks |
-| Benchmarks | Conditions, charts, comparisons and limitations |
-| Pitfalls | Broken version, symptoms, diagnosis, fix and rerun |
-| Practical Exercise | Implement a change, run the interactive demo and verify the result with a test |
-| Knowledge Check | Predict a new outcome, explain the mechanism and identify a limitation |
-| Interview | Senior-level questions, alternatives and trade-offs |
+| Theory | Problem, JVM mechanics, guarantees, common mistakes and takeaway |
+| Code | Java source, implementation details and predicted outcome |
+| Live Demo | Prediction, execution, visual evidence and interpretation |
+| Practice | A change to make locally and a way to verify it |
+| Quiz | A new question with feedback and a retry |
+| Interview | A question to answer independently and a sample explanation |
+
+For deeper experiments, include a minimal example, full implementation, test links, a broken version and a repair. Document benchmark conditions, bottlenecks, charts, comparisons and limitations when measuring performance.
 
 **Predict → Run → Explain.** What happens to 1,000 CPU-intensive tasks on eight cores when the pool grows from 8 to 100? Record a prediction, compare it with the measurements and change one variable at a time.
 
