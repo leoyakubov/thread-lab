@@ -8,6 +8,7 @@ import { lessons } from './course'
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
+    { path: '/', component: App },
     { path: '/learn/:slug/:tab?', component: App },
     { path: '/playground', component: App },
     {

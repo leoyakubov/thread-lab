@@ -1,0 +1,64 @@
+package dev.threadlab.api;
+
+import java.net.URI;
+import java.net.http.*;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.*;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import static org.junit.jupiter.api.Assertions.*;
+
+@Timeout(15)
+class RunControllerTest {
+    static ServletWebServerApplicationContext context;
+    static URI runs;
+    static final HttpClient client = HttpClient.newHttpClient();
+
+    @BeforeAll static void setup() {
+        context = (ServletWebServerApplicationContext) SpringApplication.run(ThreadLabApi.class, "--server.port=0");
+        runs = URI.create("http://127.0.0.1:" + context.getWebServer().getPort() + "/api/runs");
+    }
+
+    @AfterAll static void close() {
+        if (context != null) context.close();
+        client.close();
+    }
+
+    static HttpRequest request(int tasks, int workers, int wait) {
+        String json = """
+                {"tasks":%d,"workers":%d,"waitMs":%d}
+                """.formatted(tasks, workers, wait);
+        return HttpRequest.newBuilder(runs).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json)).build();
+    }
+
+    @Test void streamsBothStrategiesAndVerifiesDigests() throws Exception {
+        var response = client.send(request(4, 2, 20), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
+        String data = response.body();
+        assertEquals(8, data.lines().filter(line -> line.contains("\"type\":\"task\"")).count());
+        assertEquals(2, data.lines().filter(line -> line.contains("\"type\":\"timing\"")).count());
+        assertTrue(data.contains("\"verified\""));
+        assertTrue(data.contains("pool-"));
+    }
+
+    @Test void enforcesLimits() throws Exception {
+        for (var bad : java.util.List.of(request(25, 1, 100), request(1, 0, 100), request(1, 2, 501))) {
+            assertEquals(400, client.send(bad, HttpResponse.BodyHandlers.discarding()).statusCode());
+        }
+    }
+
+    @Test void cancelsDuringExecution() throws Exception {
+        var response = client.send(request(24, 1, 500), HttpResponse.BodyHandlers.ofLines());
+        try (var lines = response.body()) {
+            var events = lines.iterator();
+            var id = Pattern.compile("\"id\":\"([a-f0-9-]+)\"").matcher(events.next());
+            assertTrue(id.find());
+            var cancel = HttpRequest.newBuilder(URI.create(runs + "/" + id.group(1))).DELETE().build();
+            assertEquals(204, client.send(cancel, HttpResponse.BodyHandlers.discarding()).statusCode());
+            while (events.hasNext()) if (events.next().contains("cancelled")) return;
+            fail("Expected cancellation event");
+        }
+    }
+}

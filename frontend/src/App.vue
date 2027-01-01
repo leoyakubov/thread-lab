@@ -25,6 +25,7 @@ import { marked } from 'marked'
 import hljs from 'highlight.js/lib/core'
 import java from 'highlight.js/lib/languages/java'
 import { levels, lessons, useProgress, repo, lab } from './course'
+import Home from './Home.vue'
 import Timeline from './Timeline.vue'
 import Playground from './Playground.vue'
 hljs.registerLanguage('java', java)
@@ -40,6 +41,7 @@ const tabs = [
   { name: 'Practice', icon: ListChecks, slug: 'practice' },
   { name: 'Quiz', icon: Brain, slug: 'quiz' },
 ]
+const home = computed(() => route.path === '/')
 const playground = computed(() => route.path === '/playground')
 const index = computed(() =>
   Math.max(
@@ -64,23 +66,36 @@ watch(
       localStorage.setItem('last-lesson', lesson.value.slug)
       opened.value = 0
     }
-    document.title = (playground.value ? 'Playground' : lesson.value.title) + ' · ThreadLab'
+    document.title =
+      (home.value ? 'Java Concurrency' : playground.value ? 'Playground' : lesson.value.title) +
+      ' · ThreadLab'
   },
   { immediate: true },
 )
 </script>
 
 <template>
-  <div class="shell" :class="{ night: progress.dark }" @keydown.esc="menu = false">
+  <div
+    class="shell"
+    :class="{ night: progress.dark, wide: home || playground }"
+    @keydown.esc="menu = false"
+  >
     <header class="flex items-center">
-      <button class="hamburger" :aria-expanded="menu" aria-label="Course menu" @click="menu = !menu">
+      <button
+        v-if="!home && !playground"
+        class="hamburger"
+        :aria-expanded="menu"
+        aria-label="Course menu"
+        @click="menu = !menu"
+      >
         <X v-if="menu" /><Menu v-else />
       </button>
       <RouterLink to="/" class="logo flex items-center gap-2.5"
         ><img src="/thread.svg" width="33" alt="" />ThreadLab</RouterLink
       >
       <nav class="flex items-center">
-        <RouterLink :to="path(Math.max(0, resume))" :class="{ active: !playground }"
+        <RouterLink class="home-link" to="/" :class="{ active: home }">Home</RouterLink>
+        <RouterLink :to="path(Math.max(0, resume))" :class="{ active: !home && !playground }"
           ><BookOpen :size="18" />Learn</RouterLink
         >
         <RouterLink to="/playground" :class="{ active: playground }"
@@ -95,7 +110,7 @@ watch(
       </button>
     </header>
     <button v-if="menu" class="scrim" aria-label="Close course menu" @click="menu = false"></button>
-    <aside :class="{ open: menu }">
+    <aside v-if="!home && !playground" :class="{ open: menu }">
       <div class="side-top">
         <h2>Learning path</h2>
         <div class="flex items-center justify-between">
@@ -144,7 +159,8 @@ watch(
     </aside>
     <main>
       <div class="page" :key="route.path">
-        <Playground v-if="playground" />
+        <Home v-if="home" :resume="resume" />
+        <Playground v-else-if="playground" />
         <template v-else>
           <div class="meta flex items-center gap-2">
             <span>Level 0</span><ChevronRight :size="14" />Lesson {{ lesson.number }}
@@ -187,6 +203,7 @@ watch(
           <section class="prose" v-else-if="tab === 'code'">
             <h2>{{ lesson.source }}.java</h2>
             <pre><code v-html="source"></code></pre>
+            <RouterLink to="/playground">Run in Live Demo →</RouterLink>
             <h2>Predict the outcome</h2>
             <p>{{ lesson.prediction }}</p>
             <details>
@@ -230,7 +247,7 @@ watch(
               {{ lesson.why }}
             </p>
           </section>
-          <footer class="flex items-center">
+          <div class="lesson-footer flex items-center">
             <RouterLink v-if="index" :to="path(index - 1)"
               ><ChevronLeft :size="16" /> Previous lesson</RouterLink
             >
@@ -244,9 +261,18 @@ watch(
             <RouterLink v-if="index + 1 < lessons.length" class="ml-auto" :to="path(index + 1)"
               >Next lesson <ChevronRight :size="16"
             /></RouterLink>
-          </footer>
+          </div>
         </template>
       </div>
     </main>
+    <footer class="site-footer">
+      <RouterLink to="/" class="flex items-center gap-2"
+        ><img src="/thread.svg" width="24" alt="" />ThreadLab</RouterLink
+      >
+      <RouterLink :to="path(Math.max(0, resume))">Learn</RouterLink>
+      <RouterLink to="/playground">Playground</RouterLink>
+      <a :href="repo + '#roadmap'" target="_blank" rel="noopener">Roadmap</a>
+      <a :href="repo" target="_blank" rel="noopener">GitHub ↗</a>
+    </footer>
   </div>
 </template>
