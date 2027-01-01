@@ -6,7 +6,7 @@ The queue accepts an item only when its size is below capacity. A consumer can t
 
 The consumer starts first. The lab holds the producer back until an empty wait occurs. After taking item 1 the consumer allows the producer to reach a full wait. These gates make both boundaries observable. They are teaching aids outside the buffer’s normal protocol.
 
-`wait()` releases the buffer monitor and suspends the caller. It must reacquire the monitor before continuing. With one producer and one consumer, a put can use `notify()` because at most one other worker is eligible. A take uses `notifyAll()`. Neither call hands the lock directly to a waiter.
+`wait()` releases the buffer monitor and suspends the caller. It must reacquire the monitor before continuing. With one producer and one consumer, a put could use `notify()` because at most one other worker is eligible. The shared buffer uses `notifyAll()` on both transitions so multiple pool workers can recheck their conditions in Level 2. Neither call hands the lock directly to a waiter.
 
 ## Common mistake
 

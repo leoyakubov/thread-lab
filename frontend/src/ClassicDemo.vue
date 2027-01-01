@@ -13,6 +13,7 @@ import {
 } from '@lucide/vue'
 import { streamRun, BusyError, origin } from './api'
 
+import MemoryTrace from './MemoryTrace.vue'
 interface Step {
   actor: string
   action: string
@@ -21,6 +22,7 @@ interface Step {
   amount: number
 }
 const props = defineProps<{
+  memory: boolean
   slug: string
   prediction: string
   choices: string[]
@@ -172,7 +174,8 @@ onUnmounted(() => {
       </fieldset>
       <template v-if="current">
         <div class="stage">
-          <div v-if="slug === 'producer-consumer'" class="flow">
+          <MemoryTrace v-if="memory" :points="points" :cursor="cursor" :slug="slug" />
+          <div v-else-if="slug === 'producer-consumer'" class="flow">
             <div :class="{ lit: current.actor === 'Producer' }">Producer</div>
             <ArrowRight />
             <div class="stack">
@@ -264,7 +267,13 @@ onUnmounted(() => {
           <div>{{ current.detail }}</div>
         </div>
       </template>
-      <p v-else class="note" role="status">{{ status || explanations[slug] }}</p>
+      <p v-else class="note" role="status">
+        {{
+          status ||
+          explanations[slug] ||
+          'Make a prediction, then replay observations from a fresh Java run.'
+        }}
+      </p>
       <div class="flex items-center flex-wrap gap-2">
         <button class="primary" :disabled="busy" @click="run">
           <Play :size="14" />{{ busy ? 'Running…' : current ? 'Run again' : 'Run Java' }}

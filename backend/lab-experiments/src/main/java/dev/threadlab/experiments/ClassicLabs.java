@@ -21,7 +21,10 @@ public final class ClassicLabs {
         void run(Consumer<Step> trace) throws Exception;
     }
 
-    public static final Map<String, Scenario> LESSONS = Map.of(
+    public static final Map<String, Scenario> LESSONS;
+    static {
+        var lessons = new java.util.HashMap<String, Scenario>();
+        lessons.putAll(Map.<String, Scenario>of(
             "interruption", Interruption::run,
             "daemon-threads", DaemonThreads::run,
             "thread-priorities", ThreadPriorities::run,
@@ -30,7 +33,19 @@ public final class ClassicLabs {
             "synchronized", SynchronizedCounter::run,
             "lock-contention", LockContention::run,
             "deadlocks", Deadlocks::run,
-            "producer-consumer", ProducerConsumer::run);
+            "producer-consumer", ProducerConsumer::run));
+        lessons.putAll(Map.of(
+            "stop-flag", StopFlag::run,
+            "volatile-counter", VolatileCounter::run,
+            "happens-before", HappensBefore::run,
+            "store-buffering", StoreBuffering::run,
+            "release-acquire", ReleaseAcquire::run,
+            "safe-publication", SafePublication::run,
+            "double-checked-locking", DoubleCheckedLocking::run,
+            "worker-pool", WorkerPool::run,
+            "pool-shutdown", PoolShutdown::run));
+        LESSONS = Map.copyOf(lessons);
+    }
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1 || !LESSONS.containsKey(args[0])) {

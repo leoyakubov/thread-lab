@@ -55,7 +55,7 @@ const index = computed(() =>
 const lesson = computed(() => lessons[index.value])
 const group = computed(() => published[lesson.value.level])
 const completed = computed(() => progress.count(lesson.value.level))
-const live = computed(() => lesson.value.level === 1)
+const live = computed(() => lesson.value.level > 0)
 const resume = ref(lessons.findIndex((l) => l.slug === localStorage.getItem('last-lesson')))
 const done = computed(() => progress.completed.includes(lesson.value.slug))
 const tab = computed(() => tabs.find((t) => t.slug === route.params.tab)?.slug || '')
@@ -206,6 +206,7 @@ watch(
               :answer="lesson.answer"
             />
             <ClassicDemo
+              :memory="lesson.level === 2"
               v-else-if="lesson.predictions && lesson.expected !== undefined"
               :slug="lesson.slug"
               :prediction="lesson.prediction"
@@ -247,7 +248,15 @@ watch(
               >
             </p>
             <template v-if="lesson.probe">
-              <h2>Child JVM · {{ lesson.probe }}.java</h2>
+              <h2>
+                {{
+                  lesson.probe === 'TeachingPool'
+                    ? 'TeachingPool.java and BoundedBuffer.java'
+                    : (lesson.probe === 'BoundedBuffer' ? '' : 'Child JVM · ') +
+                      lesson.probe +
+                      '.java'
+                }}
+              </h2>
               <pre><code v-html="probeSource"></code></pre>
             </template>
             <RouterLink :to="live ? path(index) : '/playground'">Run in Live Demo →</RouterLink>
@@ -311,23 +320,37 @@ java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/cla
           </section>
           <section
             v-if="
-              lesson.level === 1 &&
-              index === lessons.length - 1 &&
+              lesson.level > 0 &&
+              lesson.slug === group.lessons.at(-1)?.slug &&
               completed === group.lessons.length
             "
             class="box"
           >
-            <h2>Level 1 complete</h2>
-            <p>
-              All 12 lessons are marked complete. Can you explain why the queue needs a loop even
-              with one consumer?
-            </p>
-            <details>
-              <summary>Check your reasoning</summary>
-              A wait can return without a matching notification. Recheck the queue under the monitor
-              before removing an item. In Level 2 you will explore how writes become visible across
-              threads.
-            </details>
+            <h2>Level {{ lesson.level }} complete</h2>
+            <template v-if="lesson.level === 2">
+              <p>
+                All nine lessons are complete. How does a worker see the task data prepared before
+                submission?
+              </p>
+              <details>
+                <summary>Check your reasoning</summary>
+                The producer releases the queue monitor. The worker acquires the same monitor before
+                taking the task. Program order connects that handoff to the task body. Next, compare
+                this pool with the JDK executors in Level 3.
+              </details>
+            </template>
+            <template v-else>
+              <p>
+                All 12 lessons are marked complete. Can you explain why the queue needs a loop even
+                with one consumer?
+              </p>
+              <details>
+                <summary>Check your reasoning</summary>
+                A wait can return without a matching notification. Recheck the queue under the
+                monitor before removing an item. In Level 2 you will explore how writes become
+                visible across threads.
+              </details></template
+            >
           </section>
           <div class="lesson-footer flex items-center">
             <RouterLink v-if="index" :to="path(index - 1)"

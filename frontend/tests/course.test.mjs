@@ -3,13 +3,18 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
-const [base, classic] = ['00-execution-fundamentals', '01-classic-threads'].map((folder) => {
+const [base, classic, memory] = [
+  '00-execution-fundamentals',
+  '01-classic-threads',
+  '02-java-memory-model',
+].map((folder) => {
   const content = '../../content/levels/' + folder + '/'
   return JSON.parse(read(content + 'level.json')).lessons.map((lesson) => ({ ...lesson, content }))
 })
-const lessons = [...base, ...classic]
+const lessons = [...base, ...classic, ...memory]
 
 test('Lesson routes are unique across levels', () => {
+  assert.equal(memory.length, 9)
   assert.equal(base.length, 5)
   assert.equal(classic.length, 12)
   assert.equal(classic[0].slug, 'run-vs-start')
@@ -38,10 +43,10 @@ for (const lesson of lessons) {
     assert.ok(lesson.options[lesson.correct])
     assert.ok(lesson.options.length >= 2)
     assert.equal(new Set(lesson.options).size, lesson.options.length)
-    const module = classic.includes(lesson)
+    const module = !base.includes(lesson)
       ? 'experiments'
       : { Execution: 'core', Workloads: 'workloads' }[lesson.source]
-    if (classic.indexOf(lesson) >= 3) {
+    if (memory.includes(lesson) || classic.indexOf(lesson) >= 3) {
       assert.ok(lesson.predictions[lesson.expected])
       assert.equal(new Set(lesson.predictions).size, 3)
       const registry = read(

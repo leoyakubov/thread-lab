@@ -4,7 +4,7 @@
 
 ThreadLab uses a batch media pipeline to explore how Java applications behave under load. Run the same work with different execution strategies, check the results, and explain the trade-offs using measurements. Each lab also provides material for senior Java backend interviews.
 
-**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014) and the live Playground. Start with [Thread and Runnable](https://thread-lab.pages.dev/#/learn/run-vs-start) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API and CLI run the same Java experiments. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
+**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with [Thread and Runnable](https://thread-lab.pages.dev/#/learn/run-vs-start) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API and CLI run the same Java experiments. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
 
 [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
@@ -22,7 +22,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The Level 0 diagram is a slowed illustration. Lessons 1.1–1.12 replay observations from a Java process. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
+Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The Level 0 diagram is a slowed illustration. Lessons 1.1–1.12 and 2.1–2.9 replay observations from a Java process. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
 
 Run `npm test` to validate lesson metadata, Markdown and Java references. Run `npm run build` to run these checks, type-check Vue and build `frontend/dist`. Build from a full checkout because the frontend imports sibling content and Java sources.
 
@@ -37,7 +37,7 @@ java -jar backend/lab-api/target/thread-lab-api.jar
 
 Open **Playground** and choose **Run Java**. Try eight tasks, four workers and a 100 ms wait. Compare the estimated 800 ms and 200 ms waits with the measured durations. Open **Task details** for worker names, timestamps and the first digest. The timeline aligns both strategies at zero even though they run one after the other. Each bar includes the simulated wait. JVM timings exclude browser/network time and include instrumentation overhead.
 
-Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The Playground sends numeric parameters and uses seed 42. Lessons 1.1–1.12 send an empty JSON object. All demos invoke prebuilt Java methods. No Java source is submitted.
+Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The Playground sends numeric parameters and uses seed 42. Lessons 1.1–1.12 and 2.1–2.9 send an empty JSON object. All demos invoke prebuilt Java methods. No Java source is submitted.
 
 | Request | Behavior |
 | --- | --- |
@@ -46,7 +46,7 @@ Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The p
 | POST /api/experiments/run-vs-start | Send `{}` as JSON. Receive the run ID, five thread observations and a terminal event over SSE |
 | POST /api/experiments/thread-lifecycle | Send `{}` as JSON. Receive one start event, six worker snapshots and a terminal event over SSE |
 | POST /api/experiments/sleep-and-join | Send `{}` as JSON. Receive one start event, six worker timing records and a terminal event over SSE |
-| POST /api/experiments/{slug} | Lessons 1.4–1.12 accept `{}` and stream a start event, ordered observations and a terminal event. Unknown slugs return 404. |
+| POST /api/experiments/{slug} | Lessons 1.4–1.12 and 2.1–2.9 accept `{}` and stream a start event, ordered observations and a terminal event. Unknown slugs return 404. |
 | DELETE /api/runs/{id} | Request interruption using the UUID from the start event |
 
 **Server-Sent Events (SSE)** let the server send multiple events in one HTTP response. The Vue client reads the POST response with Fetch and decodes each JSON `data:` line, even across network chunks. Unlike a bidirectional WebSocket, this stream carries messages only from the JVM to the browser. Cancellation uses a separate DELETE request. All demos share the same concurrency, request and timeout limits.
@@ -195,12 +195,34 @@ Choose a prediction, then select **Run Java**. The API runs a fixed experiment. 
 | [1.11 Deadlocks](https://thread-lab.pages.dev/#/learn/deadlocks) | `deadlocks` | Inspect a JVM-confirmed two-monitor cycle and a second run with consistent lock order. |
 | [1.12 Producer–consumer queue](https://thread-lab.pages.dev/#/learn/producer-consumer) | `producer-consumer` | Trace four items through two FIFO slots. Check both wait conditions, item order and final occupancy. |
 
-Run any slug from the table in a POSIX shell or WSL with JDK 25. For example:
+### Lessons 2.1–2.9
+
+Each lesson includes a prediction, a live JVM run, a step-by-step visualization, Java source, an exercise, a quiz and an interview question. [Read the lesson files](content/levels/02-java-memory-model) or start with the [stop flag](https://thread-lab.pages.dev/#/learn/stop-flag).
+
+| Lesson | CLI and API slug | What to look for |
+| --- | --- | --- |
+| [2.1 Visibility and the stop flag](https://thread-lab.pages.dev/#/learn/stop-flag) | `stop-flag` | Compare two bounded polls and distinguish a missed observation from a visibility guarantee. |
+| [2.2 Volatile vs atomic increments](https://thread-lab.pages.dev/#/learn/volatile-counter) | `volatile-counter` | Force two reads of zero and compare the lost update with two atomic increments. |
+| [2.3 Happens-before](https://thread-lab.pages.dev/#/learn/happens-before) | `happens-before` | Follow a plain input through start and a result through successful join. |
+| [2.4 Reordering and store buffering](https://thread-lab.pages.dev/#/learn/store-buffering) | `store-buffering` | Compare four read pairs over 1,000 trials per mode. Explain why volatile forbids two zeros. |
+| [2.5 Release, acquire and memory barriers](https://thread-lab.pages.dev/#/learn/release-acquire) | `release-acquire` | Trace a plain payload through a VarHandle release and matching acquire. |
+| [2.6 Publishing immutable snapshots](https://thread-lab.pages.dev/#/learn/safe-publication) | `safe-publication` | Keep a stable job version while a writer edits a list and publishes a replacement. |
+| [2.7 Double-checked locking](https://thread-lab.pages.dev/#/learn/double-checked-locking) | `double-checked-locking` | Compare constructor count and two caller observations with and without volatile publication. |
+| [2.8 Building a worker pool](https://thread-lab.pages.dev/#/learn/worker-pool) | `worker-pool` | Reuse the Lesson 1.12 queue with two workers. Close admission, reject a fifth job and drain accepted tasks. |
+| [2.9 Failure, interruption and shutdown](https://thread-lab.pages.dev/#/learn/pool-shutdown) | `pool-shutdown` | Recover from a task exception, interrupt active work, discard a pending job and join the worker. |
+
+**Reading the traces.** A replay shows observations or a protocol reconstructed after join. It cannot show CPU instructions. Polling has a finite budget. A limit can mean that the writer ran too late. The store-buffering chart aggregates trials outside the measured accesses. A missing pair may still be legal. The plain double-checked initializer can appear to work on every run. Use the ordering argument to evaluate it. The [tests](backend/lab-experiments/src/test/java/dev/threadlab/experiments/MemoryLabsTest.java) check invariants without requiring a rare outcome.
+
+**Teaching pool.** [BoundedBuffer](backend/lab-experiments/src/main/java/dev/threadlab/experiments/BoundedBuffer.java) uses guarded waits and wakes all waiters on state changes. [TeachingPool](backend/lab-experiments/src/main/java/dev/threadlab/experiments/TeachingPool.java) rejects submissions to a full or closed queue. It handles task runtime exceptions but does not replace failed workers. Immediate shutdown depends on cooperative interruption. Level 3 will compare the lifecycle with JDK executors.
+
+### Running a scenario
+
+Use any slug from either table in a POSIX shell or WSL with JDK 25.
 
 ```sh
 ./mvnw -pl backend/lab-experiments -am compile
-java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/classes dev.threadlab.experiments.ClassicLabs producer-consumer
-curl -N -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/experiments/producer-consumer
+java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/classes dev.threadlab.experiments.ClassicLabs store-buffering
+curl -N -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/experiments/store-buffering
 ```
 
 The last command needs the API running. The [scenario registry](backend/lab-experiments/src/main/java/dev/threadlab/experiments/ClassicLabs.java) accepts only the listed names. Each observation carries an actor, action, value, explanation and numeric amount for charts. Java tests verify ordering, cancellation behavior in the earlier labs, both queue boundaries, input digests, lock ownership and successful completion. No test assumes a fixed winner or speedup.
@@ -236,7 +258,7 @@ Opening a visible production page sends a single nonblocking status request to w
 | Daemon shutdown and monitor deadlock | Fixed child JVM probes | Same probes with local source access |
 | Memory exhaustion (planned) | Recorded replay only | Isolated child JVMs with resource caps |
 
-The public demo runs the predefined Playground comparison and the live traces for Lessons 1.1–1.12. More advanced modes in the table are planned. Keep credentials on the server. A custom domain and a local Compose stack are future work.
+The public demo runs the predefined Playground comparison and the live traces for Lessons 1.1–1.12 and 2.1–2.9. More advanced modes in the table are planned. Keep credentials on the server. A custom domain and a local Compose stack are future work.
 
 ## Dashboard
 
@@ -462,15 +484,19 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 - [x] **1.9 Synchronized and monitors.** Protect a shared progress counter with `synchronized`.
 - [x] **1.10 Lock contention.** Measure how critical section length affects throughput.
 - [x] **1.11 Deadlocks.** Reproduce a deadlock in isolation and fix lock order.
-- [x] **1.12 Producer–consumer queue.** Build a bounded queue with `wait()`, `notify()` and `notifyAll()`. Recheck conditions in a loop and test full and empty queues.
+- [x] **1.12 Producer–consumer queue.** Build a bounded queue with `wait()` and `notifyAll()`. Discuss when `notify()` is sufficient. Recheck conditions in a loop and test full and empty queues.
 
 ### Level 2 — Java Memory Model
 
-- [ ] Compare visibility of a shared stop flag with atomicity of count++ using volatile.
-- [ ] Explore happens-before, safe publication and reordering under the Java Memory Model.
-- [ ] Separate visibility, atomicity and ordering. Explain how memory barriers relate to JVM implementations of these guarantees.
-- [ ] Publish immutable job snapshots. Review double-checked locking with and without a volatile reference.
-- [ ] Use the Level 1 queue to build a small teaching pool with reusable workers. Test shutdown, interruption, worker failure and rejection after shutdown.
+- [x] **2.1 Visibility and the stop flag.** Compare two bounded polls and distinguish a missed observation from a visibility guarantee.
+- [x] **2.2 Volatile vs atomic increments.** Force two reads of zero and compare the lost update with two atomic increments.
+- [x] **2.3 Happens-before.** Follow a plain input through start and a result through successful join.
+- [x] **2.4 Reordering and store buffering.** Compare four read pairs over 1,000 trials per mode. Explain why volatile forbids two zeros.
+- [x] **2.5 Release, acquire and memory barriers.** Trace a plain payload through a VarHandle release and matching acquire.
+- [x] **2.6 Publishing immutable snapshots.** Keep a stable job version while a writer edits a list and publishes a replacement.
+- [x] **2.7 Double-checked locking.** Compare constructor count and two caller observations with and without volatile publication.
+- [x] **2.8 Building a worker pool.** Reuse the Lesson 1.12 queue with two workers. Close admission, reject a fifth job and drain accepted tasks.
+- [x] **2.9 Failure, interruption and shutdown.** Recover from a task exception, interrupt active work, discard a pending job and join the worker.
 
 ### Level 3 — Executors and coordination (Java 5+)
 
@@ -580,7 +606,8 @@ The first local live demo is available. The public demo connects Cloudflare Page
    - [x] Publish Lesson 1.2 with six selectable JVM snapshots, playback and cancellation tests.
    - [x] Publish Lesson 1.3 with measured sleep and join intervals, synchronized replay and a comparison of two launch strategies.
    - [x] Complete Level 1 with nine more runnable lessons, isolated shutdown and deadlock probes, and a bounded queue.
-   - [ ] Next up is Level 2, starting with visibility and atomicity under the Java Memory Model.
+   - [x] Complete Level 2 with nine live memory model and teaching pool lessons.
+   - [ ] Next up is Level 3, covering JDK executors and coordination.
 8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
 
 ### Engineering checklist
@@ -588,7 +615,8 @@ The first local live demo is available. The public demo connects Cloudflare Page
 1. [x] **Core and baseline.** Maven Wrapper, JUnit, repeatable inputs, task results, sequential execution, fixed pool, Callable and Future.
 2. [ ] **Classic threads and shared state.**
    - [x] Trace the sequential path, run one platform thread per input and build a bounded monitor queue.
-   - [ ] Reuse the queue in a manual pool in Level 2 and compare it with ExecutorService and ThreadPoolExecutor in Level 3.
+   - [x] Reuse the queue in a manual pool in Level 2.
+   - [ ] Compare the teaching pool with ExecutorService and ThreadPoolExecutor in Level 3.
 3. [ ] **CPU vs I/O.** Expand the CLI to three workload profiles, detailed metrics, correctness tests and scaling charts.
 4. [ ] **Fork/Join.** Compare recursive CPU work with the fixed pool and parallel streams.
 5. [ ] **Asynchronous pipeline.** CompletableFuture, dedicated executors, synchronous processing, background jobs, timeouts, progress, errors and cancellation.

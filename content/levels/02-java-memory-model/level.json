@@ -1,0 +1,248 @@
+{
+  "title": "Java Memory Model",
+  "lessons": [
+    {
+      "slug": "stop-flag",
+      "title": "Visibility and the stop flag",
+      "source": "StopFlag",
+      "method": "run",
+      "minutes": 8,
+      "intro": "Compare two readers polling a stop request. Separate visibility from the chance to run.",
+      "prediction": "Which reader must finish by seeing true?",
+      "predictions": [
+        "Both",
+        "Only volatile",
+        "Neither within a fixed budget"
+      ],
+      "expected": 2,
+      "answer": "A volatile read ordered after the write sees true. Either reader can finish its loop before the writer gets CPU time.",
+      "practice": "Lower the loop bound to ten locally. Repeat the run and explain every Limit without assuming a stale cache.",
+      "question": "Which action publishes the request to a subsequent matching read?",
+      "options": [
+        "Calling onSpinWait",
+        "Writing the volatile flag",
+        "Sleeping for a millisecond"
+      ],
+      "correct": 1,
+      "why": "The volatile variable carries the synchronization edge. A spin hint provides no such edge.",
+      "interview": "Why can adding a log statement change a visibility bug?",
+      "response": "Logging changes timing and may acquire locks shared by the threads. Either can change the observed execution."
+    },
+    {
+      "slug": "volatile-counter",
+      "title": "Volatile vs atomic increments",
+      "source": "VolatileCounter",
+      "method": "run",
+      "minutes": 8,
+      "intro": "Split an increment into a read and a write, then run the same two updates with AtomicInteger.",
+      "prediction": "What totals will the two counters report?",
+      "predictions": [
+        "1 and 2",
+        "2 and 2",
+        "Either total for both"
+      ],
+      "expected": 0,
+      "answer": "The gate forces both workers to save zero. Each writes one. The atomic counter applies both updates.",
+      "practice": "Remove the gate locally. Run several times. List the interleavings for 1 and 2 before comparing observations.",
+      "question": "What must be indivisible for an exact concurrent increment?",
+      "options": [
+        "Only the read",
+        "Only the write",
+        "The read, addition and update together"
+      ],
+      "correct": 2,
+      "why": "Individual volatile accesses do not protect the interval between them.",
+      "interview": "Can two volatile fields preserve a balance invariant?",
+      "response": "Independent writes leave a gap in which a reader can observe a mixed pair. Protect the whole invariant with one lock or publish one immutable pair."
+    },
+    {
+      "slug": "happens-before",
+      "title": "Happens-before",
+      "source": "HappensBefore",
+      "method": "run",
+      "minutes": 8,
+      "intro": "Follow plain integers from a parent to a child and back through start and join.",
+      "prediction": "What can the parent read after a successful join?",
+      "predictions": [
+        "0 or 42",
+        "42",
+        "Only 0"
+      ],
+      "expected": 1,
+      "answer": "The input write precedes start. Child actions precede successful detection of termination. Program order connects the remaining actions.",
+      "practice": "Move the input assignment after start locally. Draw the missing edge and list possible results before running.",
+      "question": "Does returning from a timed join always establish termination?",
+      "options": [
+        "Yes",
+        "Only for a daemon",
+        "Only when termination is confirmed"
+      ],
+      "correct": 2,
+      "why": "A timeout may leave the child running. The lab checks the boolean result of the duration overload.",
+      "interview": "Can happens-before connect threads that never share a lock?",
+      "response": "Yes. A writes data and starts B. B starts C. Transitivity carries the earlier write to C when no other write intervenes."
+    },
+    {
+      "slug": "store-buffering",
+      "title": "Reordering and store buffering",
+      "source": "StoreBuffering",
+      "method": "run",
+      "minutes": 12,
+      "intro": "Count pairs of reads from two writers across 1,000 trials per mode.",
+      "prediction": "Which mode permits both reads to return zero?",
+      "predictions": [
+        "Plain only",
+        "Both",
+        "Neither"
+      ],
+      "expected": 0,
+      "answer": "With volatile fields, two zero reads would require a cycle in synchronization order. Plain accesses have no such restriction here.",
+      "practice": "Write out a total order for each of (0,1), (1,0) and (1,1). Repeat the demo and compare counts without treating them as probabilities.",
+      "question": "What does a zero count for plain (0,0) establish?",
+      "options": [
+        "The CPU forbids it",
+        "Only that this sample missed it",
+        "The JIT disabled optimizations"
+      ],
+      "correct": 1,
+      "why": "A finite set of observations cannot exclude all other legal executions.",
+      "interview": "Does observing (0,0) prove that a compiler moved an instruction?",
+      "response": "No. Different hardware and compiler behaviors can produce the same externally observable result. The trace contains no machine instructions."
+    },
+    {
+      "slug": "release-acquire",
+      "title": "Release, acquire and memory barriers",
+      "source": "ReleaseAcquire",
+      "method": "run",
+      "minutes": 10,
+      "intro": "Hand off a plain payload through a VarHandle flag and examine the direction of ordering.",
+      "prediction": "If getAcquire reads the released true, what is the payload?",
+      "predictions": [
+        "Possibly 0",
+        "Always 42",
+        "Undefined until the writer terminates"
+      ],
+      "expected": 1,
+      "answer": "The release publishes earlier actions. The matching acquire orders the later payload read. Limit means no handoff was observed.",
+      "practice": "Move the payload write after setRelease locally. Explain why the new order allows zero even if all runs still show 42.",
+      "question": "What does the Java contract specify here?",
+      "options": [
+        "One CPU fence per call",
+        "A cache flush",
+        "Ordering of memory accesses"
+      ],
+      "correct": 2,
+      "why": "The JVM chooses instructions that implement the required ordering on its target architecture.",
+      "interview": "Why not replace getAcquire with a plain read?",
+      "response": "A plain flag read supplies no matching acquire ordering for the subsequent payload access. Use the same handle with compatible access modes."
+    },
+    {
+      "slug": "safe-publication",
+      "title": "Publishing immutable snapshots",
+      "source": "SafePublication",
+      "method": "run",
+      "minutes": 9,
+      "intro": "Follow two versions of a job while the writer edits its original list.",
+      "prediction": "What does the held version contain after v2 is published?",
+      "predictions": [
+        "[a, b]",
+        "[b]",
+        "[a]"
+      ],
+      "expected": 2,
+      "answer": "The first job copied its inputs. A later volatile assignment changes the board, leaving the held object intact.",
+      "practice": "Remove List.copyOf locally and repeat the gated edit. Compare the held version and the fresh read. Restore the copy.",
+      "question": "Why read the current reference once for a multi-field operation?",
+      "options": [
+        "To keep one version throughout",
+        "To make the source immutable",
+        "To block the writer"
+      ],
+      "correct": 0,
+      "why": "Separate volatile reads can select different versions during a replacement.",
+      "interview": "Is a record with a final list deeply immutable?",
+      "response": "No. Final fixes the reference. Copy the list and use immutable elements or copy mutable elements as well."
+    },
+    {
+      "slug": "double-checked-locking",
+      "title": "Double-checked locking",
+      "source": "DoubleCheckedLocking",
+      "method": "run",
+      "minutes": 10,
+      "intro": "Compare two lazy initializers with the same inner lock and different publication rules.",
+      "prediction": "Which version safely publishes mutable constructor state to an unlocked reader?",
+      "predictions": [
+        "Both",
+        "Only the volatile reference",
+        "Only the plain reference"
+      ],
+      "expected": 1,
+      "answer": "Both can construct exactly once. Only the volatile fast path here carries constructor writes to a reader that skips the lock.",
+      "practice": "Annotate both reads in get(). Remove the inner check locally and describe what two callers that first saw null can do.",
+      "question": "Why check again after acquiring the lock?",
+      "options": [
+        "To flush the CPU",
+        "To avoid using volatile",
+        "Another caller may have initialized while we waited"
+      ],
+      "correct": 2,
+      "why": "The outer check runs before exclusion begins. The inner check sees the state protected by the monitor.",
+      "interview": "Why can this demo print identical results for both versions?",
+      "response": "Both callers may use the synchronized path or simply see the initialized value. Observations cannot establish that every fast-path read is safe."
+    },
+    {
+      "slug": "worker-pool",
+      "title": "Building a worker pool",
+      "source": "WorkerPool",
+      "method": "run",
+      "minutes": 14,
+      "intro": "Reuse the two-slot queue from Lesson 1.12 to run four jobs on two threads.",
+      "prediction": "Which jobs run after graceful shutdown begins?",
+      "predictions": [
+        "Queued jobs 3 and 4",
+        "Job 5 only",
+        "No queued jobs"
+      ],
+      "expected": 0,
+      "answer": "The first pair occupies both workers. Jobs 3 and 4 are accepted before closure. Job 5 is rejected. Releasing the gate lets the pool drain.",
+      "practice": "Trace the monitor edge from submit to take. Move the fifth submission before shutdown locally. Explain why it can still fail when both slots are full.",
+      "question": "What publishes task state to a worker?",
+      "options": [
+        "The worker name",
+        "Unlock and subsequent lock of the same queue monitor",
+        "The FIFO order alone"
+      ],
+      "correct": 1,
+      "why": "The producer releases the monitor after enqueueing. The consumer acquires it before removal and runs the task after leaving the monitor.",
+      "interview": "Does a FIFO queue guarantee FIFO completion?",
+      "response": "No. Workers can pause after dequeue and tasks can take different amounts of time. Even the order of their start logs can differ."
+    },
+    {
+      "slug": "pool-shutdown",
+      "title": "Failure, interruption and shutdown",
+      "source": "PoolShutdown",
+      "method": "run",
+      "minutes": 12,
+      "intro": "Observe one worker recover from a task exception, then interrupt it while another job waits in the queue.",
+      "prediction": "What happens to job 3 on immediate shutdown here?",
+      "predictions": [
+        "It finishes first",
+        "It is interrupted while running",
+        "It is discarded before execution"
+      ],
+      "expected": 2,
+      "answer": "The sole worker is busy in job 2. Closing and clearing the buffer removes job 3. The active job responds to interruption.",
+      "practice": "Compare shutdown and shutdownNow in TeachingPool. Sketch how to return the pending tasks for retry instead of reporting only a count.",
+      "question": "What confirms that the worker has actually stopped?",
+      "options": [
+        "Successful join",
+        "Calling interrupt",
+        "Closing the queue"
+      ],
+      "correct": 0,
+      "why": "A request to stop is cooperative. Joining observes actual termination.",
+      "interview": "Will this pool replace a thread that dies from an Error?",
+      "response": "No. It reports task RuntimeExceptions and continues. An Error escapes the loop and is reported by Workers.finish. Production pools need a worker replacement policy."
+    }
+  ]
+}

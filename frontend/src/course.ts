@@ -1,4 +1,5 @@
 import fundamentals from '../../content/levels/00-execution-fundamentals/level.json'
+import memory from '../../content/levels/02-java-memory-model/level.json'
 import classic from '../../content/levels/01-classic-threads/level.json'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -27,10 +28,17 @@ const sources: Record<string, string> = {
     ]),
   ),
 }
-const probes: Record<string, string> = { DaemonThreads: 'ShutdownProbe', Deadlocks: 'LockProbe' }
+const probes: Record<string, string> = {
+  DaemonThreads: 'ShutdownProbe',
+  Deadlocks: 'LockProbe',
+  ProducerConsumer: 'BoundedBuffer',
+  WorkerPool: 'TeachingPool',
+  PoolShutdown: 'TeachingPool',
+}
 const manifests = [
   { ...fundamentals, folder: '00-execution-fundamentals' },
   { ...classic, folder: '01-classic-threads' },
+  { ...memory, folder: '02-java-memory-model' },
 ]
 
 export const lessons = manifests.flatMap((level, levelIndex) =>
@@ -47,9 +55,12 @@ export const lessons = manifests.flatMap((level, levelIndex) =>
       .join('\n')
     return {
       ...lesson,
-      code: excerpt,
+      code: levelIndex === 2 ? source : excerpt,
       probe: probes[lesson.source],
-      probeCode: sources[probes[lesson.source]],
+      probeCode:
+        probes[lesson.source] === 'TeachingPool'
+          ? sources.TeachingPool + '\n' + sources.BoundedBuffer
+          : sources[probes[lesson.source]],
       predictions:
         'predictions' in lesson && Array.isArray(lesson.predictions)
           ? lesson.predictions
@@ -70,7 +81,6 @@ export const published = manifests.map((level, i) => ({
 
 export const levels = [
   ...published.map((level) => level.title),
-  'Java Memory Model',
   'Executors & Coordination',
   'Fork/Join',
   'Async Concurrency',
