@@ -1,5 +1,7 @@
 # ThreadLab — Interactive Java Concurrency Laboratory
 
+[Open ThreadLab](https://thread-lab.pages.dev/) · [Run the live demo](https://thread-lab.pages.dev/#/playground) · [API status](https://thread-lab-api.onrender.com/api/status)
+
 ThreadLab uses a batch media pipeline to explore how Java applications behave under load. Run the same work with different execution strategies, check the results, and explain the trade-offs using measurements. Each lab also provides material for senior Java backend interviews.
 
 **Available now:** a home page, five English Level 0 lessons and a live Playground. The Spring Boot API and CLI both run the same sequential and fixed-pool Java strategies. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
@@ -35,7 +37,7 @@ java -jar backend/lab-api/target/thread-lab-api.jar
 
 Open **Playground** and choose **Run Java**. Try eight tasks, four workers and a 100 ms wait. Compare the estimated 800 ms and 200 ms waits with the measured durations. Open **Task details** for worker names, timestamps and the first digest. The timeline aligns both strategies at zero even though they run one after the other. Each bar includes the simulated wait. JVM timings exclude browser/network time and include instrumentation overhead.
 
-Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development and preview. The request contains only numeric parameters. The server runs prebuilt Java methods with seed 42. No Java source is submitted.
+Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The request contains only numeric parameters. The server runs prebuilt Java methods with seed 42. No Java source is submitted.
 
 | Request | Behavior |
 | --- | --- |
@@ -43,7 +45,7 @@ Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development and pr
 | POST /api/runs | JSON body such as `{"tasks":8,"workers":4,"waitMs":100}`. Returns an SSE stream over the POST response |
 | DELETE /api/runs/{id} | Request interruption using the UUID from the start event |
 
-The stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Verification compares all task IDs and SHA-256 digests. The API accepts 1–24 tasks, 1–8 workers and waits of 10–500 ms. Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Streams time out after 30 seconds. This configuration is for local development.
+The stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Verification compares all task IDs and SHA-256 digests. The API accepts 1–24 tasks, 1–8 workers and waits of 10–500 ms. Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Each JVM allows 30 POST requests per rolling minute. The API requires a known body length of at most 1 KiB. Streams time out after 30 seconds.
 
 ### Java CLI
 
@@ -114,7 +116,18 @@ Store content in Git under `content/levels/<level>/`. Use a level manifest to or
 
 ## Deployment
 
-The proposed public deployment uses Cloudflare Pages for the Vue build and bundled lessons, Render for the Dockerized Spring Boot API on Java 25, and Neon PostgreSQL for persistent run history. The browser sends commands over REST and receives events over SSE. Lessons, quizzes and simulations should work while the API is unavailable.
+The Vue application is hosted on [Cloudflare Pages](https://thread-lab.pages.dev/). The Spring Boot API runs in a Java 25 container on [Render](https://thread-lab-api.onrender.com/api/status) in Frankfurt. A cold start may delay the first experiment. Lessons, quizzes and wait estimates remain available without the API. Runs are transient. PostgreSQL and persistent history are planned.
+
+Render tracks the main branch for backend and Docker build changes. Its health check uses `/api/status`. The container runs as a non-root user with a 220 MiB maximum heap. Set `APP_FRONTEND_ORIGIN` to change the allowed browser origin.
+
+Cloudflare Pages uses direct uploads. After pushing a frontend or lesson change, run the following from a clean checkout with Wrangler authenticated:
+
+```sh
+cd frontend
+npm ci
+npm run build
+wrangler pages deploy dist --project-name thread-lab --branch main
+```
 
 | Capability | Public demo | Local mode |
 | --- | --- | --- |
@@ -124,9 +137,7 @@ The proposed public deployment uses Cloudflare Pages for the Vue build and bundl
 | Heavy benchmarks and profiling | Recorded results or limited diagnostics | Local benchmarks and JFR |
 | Deadlocks and memory exhaustion | Replay by default | Isolated child JVMs with deadlines and resource caps |
 
-Before public execution, enforce task, worker, payload, memory and time limits, cap simultaneous jobs, rate-limit requests and test cancellation. Never compile or execute arbitrary visitor code. Keep credentials on the server and restrict API origins. The local target is a single `docker compose up` command.
-
-Plan GitHub Actions checks for Maven, frontend tests, content validation and the production build before deployment. Verify provider limits, pricing, SSE behavior and cold starts before launch. A custom domain such as `threadlab.dev` is optional. No services or domain have been provisioned as part of this plan.
+The public demo runs only the predefined comparison. More advanced modes in the table are planned. Keep credentials on the server. GitHub Actions checks, automatic frontend deployments, a custom domain and a local Compose stack are future work.
 
 ## Dashboard
 
@@ -452,14 +463,15 @@ Provide a prediction, reproducer, broken code, diagnostic evidence, fix and reru
 
 ### Product milestones
 
-The first local live demo is available. Public deployment is pending. The engineering checklist below tracks the experiments independently so learners can start before every strategy is implemented.
+The first local live demo is available. The public demo connects Cloudflare Pages to Render. The engineering checklist below tracks the experiments independently so learners can start before every strategy is implemented.
 
 1. [x] **Java baseline.** Run the CLI and verify the same results with both strategies.
 2. [x] **Frontend foundation.** Build the responsive Vue shell, navigation, shared styling and production bundle.
 3. [x] **Learning Path.** Render Git-backed lessons, diagrams, Java examples and quizzes. Save progress and resume after a reload.
 4. [x] **Level 0.** Publish all five lessons with exercises and knowledge checks. Connect the final lesson to the CLI lab.
 5. [x] **Local live demo.** Add a Spring Boot adapter, REST controls, cancellation, SSE updates, task timelines and bounded inputs.
-6. [ ] **First public release.** Add public resource limits and rate limiting, set up CI, deploy the frontend and API, verify the public and offline fallback paths, and add persistence when history requires it.
+6. [x] **First public release.** Deploy the frontend and API with request and resource limits.
+   - [ ] Automate CI checks and Pages uploads. Add persistence when history requires it.
 7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
 8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
 
