@@ -1,5 +1,6 @@
 import fundamentals from '../../content/levels/00-execution-fundamentals/level.json'
 import classic from '../../content/levels/01-classic-threads/level.json'
+import sleepAndJoin from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/SleepAndJoin.java?raw'
 import lifecycle from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/ThreadLifecycle.java?raw'
 import runVsStart from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java?raw'
 import { defineStore } from 'pinia'
@@ -20,6 +21,7 @@ const sources: Record<string, string> = {
   Workloads: workloads,
   RunVsStart: runVsStart,
   ThreadLifecycle: lifecycle,
+  SleepAndJoin: sleepAndJoin,
 }
 const manifests = [
   { ...fundamentals, folder: '00-execution-fundamentals' },
@@ -29,8 +31,10 @@ const manifests = [
 export const lessons = manifests.flatMap((level, levelIndex) =>
   level.lessons.map((lesson, i) => {
     const source = sources[lesson.source]
-    const start = source.split('\n').findIndex((line) => line.includes(' ' + lesson.method + '('))
     const lines = source.split('\n')
+    const start = lines.findIndex(
+      (line) => line.includes(' static ') && line.includes(' ' + lesson.method + '('),
+    )
     const end = lines.findIndex((line, n) => n > start && line === '    }')
     const code = lines
       .slice(start, end + 1)

@@ -25,6 +25,7 @@ import { marked } from 'marked'
 import hljs from 'highlight.js/lib/core'
 import java from 'highlight.js/lib/languages/java'
 import { levels, published, lessons, useProgress, repo, lab } from './course'
+import SleepAndJoinDemo from './SleepAndJoinDemo.vue'
 import RunDemo from './RunDemo.vue'
 import Home from './Home.vue'
 import Timeline from './Timeline.vue'
@@ -53,7 +54,9 @@ const index = computed(() =>
 const lesson = computed(() => lessons[index.value])
 const group = computed(() => published[lesson.value.level])
 const completed = computed(() => progress.count(lesson.value.level))
-const live = computed(() => ['run-vs-start', 'thread-lifecycle'].includes(lesson.value.slug))
+const live = computed(() =>
+  ['run-vs-start', 'thread-lifecycle', 'sleep-and-join'].includes(lesson.value.slug),
+)
 const resume = ref(lessons.findIndex((l) => l.slug === localStorage.getItem('last-lesson')))
 const done = computed(() => progress.completed.includes(lesson.value.slug))
 const tab = computed(() => tabs.find((t) => t.slug === route.params.tab)?.slug || '')
@@ -195,8 +198,13 @@ watch(
             </RouterLink>
           </div>
           <template v-if="!tab">
+            <SleepAndJoinDemo
+              v-if="lesson.slug === 'sleep-and-join'"
+              :prediction="lesson.prediction"
+              :answer="lesson.answer"
+            />
             <RunDemo
-              v-if="live"
+              v-else-if="live"
               :lifecycle="lesson.slug === 'thread-lifecycle'"
               :prediction="lesson.prediction"
               :answer="lesson.answer"

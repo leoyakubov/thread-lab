@@ -4,7 +4,7 @@
 
 ThreadLab uses a batch media pipeline to explore how Java applications behave under load. Run the same work with different execution strategies, check the results, and explain the trade-offs using measurements. Each lab also provides material for senior Java backend interviews.
 
-**Available now:** a home page, five English Level 0 lessons, [Lesson 1.1 — run() vs start()](https://thread-lab.pages.dev/#/learn/run-vs-start), [Lesson 1.2 — Thread Lifecycle](https://thread-lab.pages.dev/#/learn/thread-lifecycle) with live JVM traces, plus the Playground. The Spring Boot API and CLI both run the same sequential and fixed-pool Java strategies. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
+**Available now:** a home page, five English Level 0 lessons, [Lesson 1.1 — run() vs start()](https://thread-lab.pages.dev/#/learn/run-vs-start), [Lesson 1.2 — Thread Lifecycle](https://thread-lab.pages.dev/#/learn/thread-lifecycle), [Lesson 1.3 — Sleep and Join](https://thread-lab.pages.dev/#/learn/sleep-and-join) and the live Playground. The Spring Boot API and CLI both run the same sequential and fixed-pool Java strategies. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
 
 [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
@@ -22,7 +22,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The Level 0 diagram is a slowed illustration. Lessons 1.1 and 1.2 replay observations from a Java process. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
+Open the local URL printed by Vite. The home page links to **Learn** and **Live demo**. The Level 0 diagram is a slowed illustration. Lessons 1.1–1.3 replay observations from a Java process. The Playground shows estimated waits offline and runs real Java when the API is available. Completion, theme and the last lesson stay in local browser storage.
 
 Run `npm test` to validate lesson metadata, Markdown and Java references. Run `npm run build` to run these checks, type-check Vue and build `frontend/dist`. Build from a full checkout because the frontend imports sibling content and Java sources.
 
@@ -37,7 +37,7 @@ java -jar backend/lab-api/target/thread-lab-api.jar
 
 Open **Playground** and choose **Run Java**. Try eight tasks, four workers and a 100 ms wait. Compare the estimated 800 ms and 200 ms waits with the measured durations. Open **Task details** for worker names, timestamps and the first digest. The timeline aligns both strategies at zero even though they run one after the other. Each bar includes the simulated wait. JVM timings exclude browser/network time and include instrumentation overhead.
 
-Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The Playground sends numeric parameters and uses seed 42. Lessons 1.1 and 1.2 send an empty JSON object. All demos invoke prebuilt Java methods. No Java source is submitted.
+Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The Playground sends numeric parameters and uses seed 42. Lessons 1.1–1.3 send an empty JSON object. All demos invoke prebuilt Java methods. No Java source is submitted.
 
 | Request | Behavior |
 | --- | --- |
@@ -45,6 +45,7 @@ Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The p
 | POST /api/runs | JSON body such as `{"tasks":8,"workers":4,"waitMs":100}`. Returns an SSE stream over the POST response |
 | POST /api/experiments/run-vs-start | Send `{}` as JSON. Receive the run ID, five thread observations and a terminal event over SSE |
 | POST /api/experiments/thread-lifecycle | Send `{}` as JSON. Receive one start event, six worker snapshots and a terminal event over SSE |
+| POST /api/experiments/sleep-and-join | Send `{}` as JSON. Receive one start event, six worker timing records and a terminal event over SSE |
 | DELETE /api/runs/{id} | Request interruption using the UUID from the start event |
 
 **Server-Sent Events (SSE)** let the server send multiple events in one HTTP response. The Vue client reads the POST response with Fetch and decodes each JSON `data:` line, even across network chunks. Unlike a bidirectional WebSocket, this stream carries messages only from the JVM to the browser. Cancellation uses a separate DELETE request. All demos share the same concurrency, request and timeout limits.
@@ -157,6 +158,26 @@ curl -N -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/ex
 
 The observer checks `getState()` with bounded waits. A missed sample fails the run. Cancellation interrupts the worker and releases both gates. The backend tests check all six states across 30 runs, worker cleanup on interruption and the HTTP event sequence.
 
+### Lesson 1.3 walkthrough
+
+Open [Sleep and Join](https://thread-lab.pages.dev/#/learn/sleep-and-join). Each batch starts three fresh platform threads. The workers call `Thread.sleep()` for 300, 200 and 100 ms respectively. Predict which strategy allows overlap, then choose **Run Java**.
+
+| Strategy | Caller behavior | Expected elapsed time |
+| --- | --- | --- |
+| Join immediately | Start one worker and join it before starting the next | About 600 ms, the sum of the waits |
+| Start all first | Launch all workers and then join them in launch order | About 300 ms if the waits overlap fully |
+
+The JVM runs the batches in sequence. The replay aligns their start times on one scale and slows playback by a factor of eight. Drag to 150 ms or use **+50 ms** to inspect the green sleep intervals and purple join intervals. Compare the number of sleeping workers. Open **Measured intervals** to see how little time the caller can spend joining a worker that has already finished. **Replay** uses the existing data. **Run again** requests a fresh comparison.
+
+The [Java experiment](backend/lab-experiments/src/main/java/dev/threadlab/experiments/SleepAndJoin.java) measures elapsed time with `System.nanoTime()`. Intervals include scheduling and measurement overhead. The bars show time around method calls, not continuous samples of thread state. Tests check launch and completion order without requiring a particular speedup. Interrupting the caller triggers cleanup of remaining workers.
+
+Run the same example directly with JDK 25 or inspect SSE from the local API:
+
+```sh
+java backend/lab-experiments/src/main/java/dev/threadlab/experiments/SleepAndJoin.java
+curl -N -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/experiments/sleep-and-join
+```
+
 ### Progress and authoring
 
 **Mark complete** toggles a local flag for the lesson slug, such as `run-vs-start=done`. Progress counts published lessons in each level. Browser `localStorage` also holds `last-lesson` and `theme`. Settings are specific to this site and browser profile. Clearing site data removes them. Quiz choices and JVM traces last only while the view is open. There is no account or cross-device sync.
@@ -185,7 +206,7 @@ Opening a visible production page sends a single nonblocking status request to w
 | Heavy benchmarks and profiling | Recorded results or limited diagnostics | Local benchmarks and JFR |
 | Deadlocks and memory exhaustion | Replay by default | Isolated child JVMs with deadlines and resource caps |
 
-The public demo runs the predefined Playground comparison and the Lesson 1.1 and 1.2 traces. More advanced modes in the table are planned. Keep credentials on the server. A custom domain and a local Compose stack are future work.
+The public demo runs the predefined Playground comparison and the live traces for Lessons 1.1–1.3. More advanced modes in the table are planned. Keep credentials on the server. A custom domain and a local Compose stack are future work.
 
 ## Dashboard
 
@@ -402,7 +423,7 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 
 - [x] **1.1 Thread and Runnable.** Compare `run()` with `start()` and inspect caller and worker IDs in a live JVM trace.
 - [x] **1.2 Thread lifecycle.** Observe NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING and TERMINATED.
-- [ ] **1.3 Sleep and join.** Model waiting and join a batch of tasks. Compare joining inside and outside the launch loop.
+- [x] **1.3 Sleep and join.** Model waiting and join a batch of tasks. Compare joining inside and outside the launch loop.
 - [ ] **1.4 Interruption.** Stop a worker cooperatively and handle interrupted waits.
 - [ ] **1.5 Daemon threads.** Compare daemon and non-daemon threads at shutdown in a child JVM.
 - [ ] **1.6 Priorities and scheduling.** Explain why priority cannot guarantee execution order.
@@ -527,7 +548,8 @@ The first local live demo is available. The public demo connects Cloudflare Page
 7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
    - [x] Add multi-level navigation, per-level progress, the experiments module, shared event streaming and Lesson 1.1.
    - [x] Publish Lesson 1.2 with six selectable JVM snapshots, playback and cancellation tests.
-   - [ ] Next up is Lesson 1.3 on sleep, join and batch execution.
+   - [x] Publish Lesson 1.3 with measured sleep and join intervals, synchronized replay and a comparison of two launch strategies.
+   - [ ] Next up is Lesson 1.4 on cooperative interruption and interrupted waits.
 8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
 
 ### Engineering checklist

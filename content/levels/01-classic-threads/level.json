@@ -32,6 +32,22 @@
       "why": "An untimed latch wait needs the count to reach zero or the wait to be interrupted. Contention for a synchronized monitor would appear as BLOCKED.",
       "interview": "Does a RUNNABLE thread in a dump prove that it is consuming CPU?",
       "response": "No. The JVM can classify a thread as RUNNABLE while it is waiting for CPU time or other operating system resources. Compare per-thread CPU samples with stack traces over time before identifying a hot loop."
+    },
+    {
+      "slug": "sleep-and-join",
+      "title": "Sleep and Join",
+      "minutes": 9,
+      "intro": "Three workers sleep for 300, 200 and 100 ms. Move one join call and see how much of that waiting can overlap.",
+      "source": "SleepAndJoin", "method": "batch",
+      "prediction": "Which approach lets the three workers sleep at the same time?",
+      "answer": "Starting all three workers first lets their sleeps overlap. Joining immediately makes the caller wait before it can launch the next worker. The scheduler determines the actual timings.",
+      "practice": "Pause the replay at 150 ms. Count the sleeping workers in each batch. Open Measured intervals and find the shortest join. Locally, reverse the delays to 100, 200 and 300 ms. Predict how the caller’s three join durations will change, then run the class again.",
+      "question": "Worker 2 finishes while the caller is joining worker 1. What happens when the caller reaches worker2.join()?",
+      "options": ["It waits for another 200 ms", "It returns immediately because worker 2 has terminated", "It restarts worker 2"],
+      "correct": 1,
+      "why": "join() observes termination. The worker can finish before anyone calls join(), so the caller has no remaining work to wait for.",
+      "interview": "Can Thread.sleep(500) replace worker.join() if the task usually takes 100 ms?",
+      "response": "No. A delay gives neither a completion guarantee nor the happens-before relationship of a successful join. For a deadline, use a timed join, check whether the worker is still alive and decide how to handle a timeout."
     }
   ]
 }

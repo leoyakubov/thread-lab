@@ -13,6 +13,7 @@ test('Lesson routes are unique across levels', () => {
   assert.equal(base.length, 5)
   assert.equal(classic[0].slug, 'run-vs-start')
   assert.equal(classic[1].slug, 'thread-lifecycle')
+  assert.equal(classic[2].slug, 'sleep-and-join')
   assert.equal(new Set(lessons.map((l) => l.slug)).size, lessons.length)
 })
 
@@ -41,6 +42,7 @@ for (const lesson of lessons) {
       Workloads: 'workloads',
       RunVsStart: 'experiments',
       ThreadLifecycle: 'experiments',
+      SleepAndJoin: 'experiments',
     }[lesson.source]
     const source = read(
       '../../backend/lab-' +
@@ -51,6 +53,11 @@ for (const lesson of lessons) {
         lesson.source +
         '.java',
     )
-    assert.ok(source.includes(' ' + lesson.method + '('), 'Missing Java example')
+    assert.ok(
+      source
+        .split('\n')
+        .some((line) => line.includes(' static ') && line.includes(' ' + lesson.method + '(')),
+      'Missing Java example',
+    )
   })
 }

@@ -86,6 +86,29 @@ class RunControllerTest {
         assertTrue(lines.getLast().contains("\"verified\""));
     }
 
+    @Test void streamsBothJoinStrategies() throws Exception {
+        var request = HttpRequest.newBuilder(runs.resolve("experiments/sleep-and-join"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
+        var mapper = JsonMapper.builder().build();
+        var events = response.body().lines().filter(line -> line.startsWith("data:"))
+                .map(line -> mapper.readTree(line.substring(5))).toList();
+        assertEquals(8, events.size());
+        assertEquals("start", events.getFirst().required("type").asString());
+        for (int i = 0; i < 6; i++) {
+            var event = events.get(i + 1);
+            assertEquals("observation", event.required("type").asString());
+            var point = event.required("point");
+            assertEquals(i < 3 ? "immediate" : "batch", point.required("phase").asString());
+            assertEquals("worker-" + (i % 3 + 1), point.required("worker").asString());
+            assertTrue(point.required("joinEndMs").asDouble() >= point.required("sleepEndMs").asDouble());
+        }
+        assertEquals("verified", events.getLast().required("type").asString());
+    }
+
     @Test void enforcesLimits() throws Exception {
         for (var bad : java.util.List.of(request(25, 1, 100), request(1, 0, 100), request(1, 2, 501))) {
             assertEquals(400, client.send(bad, HttpResponse.BodyHandlers.discarding()).statusCode());

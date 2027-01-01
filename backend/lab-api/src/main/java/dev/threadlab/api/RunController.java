@@ -2,6 +2,7 @@ package dev.threadlab.api;
 
 import dev.threadlab.core.Execution;
 import dev.threadlab.experiments.RunVsStart;
+import dev.threadlab.experiments.SleepAndJoin;
 import dev.threadlab.experiments.ThreadLifecycle;
 import dev.threadlab.workloads.Workloads;
 import dev.threadlab.workloads.Workloads.Result;
@@ -69,6 +70,15 @@ public class RunController {
     public SseEmitter lifecycle() {
         return stream(events -> {
             ThreadLifecycle.observe(point -> events.add(Map.of("type", "observation", "point", point)));
+            events.add(Map.of("type", "verified"));
+        });
+    }
+
+    @PostMapping(value = "/experiments/sleep-and-join", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter sleepAndJoin() {
+        return stream(events -> {
+            SleepAndJoin.compare(point -> events.add(Map.of("type", "observation", "point", point)));
             events.add(Map.of("type", "verified"));
         });
     }
