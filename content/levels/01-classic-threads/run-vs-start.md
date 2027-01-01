@@ -10,7 +10,7 @@ worker.start();
 worker.join();
 ```
 
-Run this inside a standard Java `main` method that declares `throws InterruptedException`. The output is `main` followed by `worker-1`. The web demo uses a dedicated caller named `demo-…`. Compare thread IDs as well as names, since names can be reused.
+Run this inside a standard Java `main` method that declares `throws InterruptedException`. The output is `main` followed by `worker-1`. The web demo also starts on `main`, in a fresh worker JVM. Compare thread IDs within a single run. Different JVMs can reuse the same IDs and names.
 
 ## Under the hood
 

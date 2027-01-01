@@ -39,7 +39,7 @@ const playing = ref(false)
 const busy = ref(false)
 const status = ref('')
 const version = ref(0)
-const isolated = ['deadlocks', 'daemon-threads'].includes(props.slug)
+const nestedProbe = ['deadlocks', 'daemon-threads'].includes(props.slug)
 const explanations: Record<string, string> = {
   interruption: 'Follow the interrupt flag through the exception handler.',
   'daemon-threads': 'Compare two child JVMs as their main threads return.',
@@ -107,8 +107,8 @@ async function run() {
       if (event.type === 'start') {
         version.value = event.java
         runId = event.id
-        status.value = isolated
-          ? 'Running in an isolated JVM…'
+        status.value = nestedProbe
+          ? 'Running a nested JVM probe…'
           : 'Running on Java ' + event.java + '…'
       } else if (event.type === 'observation') {
         const p = event.point
@@ -153,9 +153,9 @@ onUnmounted(() => {
       <span class="ml-auto">{{
         current
           ? 'Java ' + version + ' · Event replay'
-          : isolated
-            ? 'Isolated JVM'
-            : 'Platform threads'
+          : nestedProbe
+            ? 'Nested JVM probe'
+            : 'Isolated JVM'
       }}</span>
     </div>
     <div class="pad">

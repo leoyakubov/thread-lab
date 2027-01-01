@@ -1,11 +1,9 @@
 package dev.threadlab.api;
 
-import dev.threadlab.workloads.Workloads;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.springframework.http.HttpStatus;
@@ -15,9 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 final class ImageBatch {
     private static final int MIB = 1024 * 1024;
 
-    static List<Callable<Workloads.Result>> tasks(List<MultipartFile> files, int waitMs) {
+    static List<byte[]> inputs(List<MultipartFile> files) {
         if (files.isEmpty() || files.size() > 8) throw invalid();
-        var tasks = new ArrayList<Callable<Workloads.Result>>();
+        var inputs = new ArrayList<byte[]>();
         long total = 0;
         for (var file : files) {
             total += file.getSize();
@@ -28,12 +26,12 @@ final class ImageBatch {
                 byte[] input = file.getBytes();
                 checkHeader(input);
                 // Own the bytes before starting the stream. Never use client names as paths.
-                tasks.add(Workloads.digestTask(tasks.size(), input, waitMs));
+                inputs.add(input);
             } catch (IOException | IllegalArgumentException malformed) {
                 throw invalid();
             }
         }
-        return List.copyOf(tasks);
+        return List.copyOf(inputs);
     }
 
     // Inspect the container without allocating a raster or trusting the client MIME type.

@@ -125,7 +125,7 @@ onUnmounted(() => {
     <div class="sim-title flex items-center gap-2">
       <Workflow :size="17" /> Live demo
       <span class="ml-auto">{{
-        trace.length ? 'Java ' + version + ' · Slow replay' : 'Platform thread'
+        trace.length ? 'Java ' + version + ' · Slow replay' : 'Isolated JVM'
       }}</span>
     </div>
     <div class="predict">

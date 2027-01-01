@@ -70,21 +70,21 @@ const architecture = [
     'API',
     'Spring Boot',
     'Live',
-    'The API checks the batch and limits simultaneous runs. It assigns a run ID for cancellation and prepares the tasks.',
+    'Spring Boot checks the batch, admits up to two runs and launches a child JVM. Only fixed operations and validated inputs cross the process boundary.',
   ],
   [
     Workflow,
-    'Runner',
+    'Worker JVM',
     'Java 25',
     'Live',
-    'Java first calls tasks in sequence, then submits the same batch to a fixed pool. The runner collects results and compares them.',
+    'A Spring-free JVM reads the batch from standard input, executes both strategies and compares results. Lesson runs execute one predefined scenario instead.',
   ],
   [
     Radio,
     'Events',
     'SSE',
     'Live',
-    'The browser receives task timings, worker names and verification through one response stream. It draws both timelines from their own time zero.',
+    'The API reads worker events from a pipe and streams them to the browser. Verification requires a clean worker exit. Both timelines start at their own time zero.',
   ],
 ] as const
 const nodes = computed(() => (props.architecture ? architecture : stages))

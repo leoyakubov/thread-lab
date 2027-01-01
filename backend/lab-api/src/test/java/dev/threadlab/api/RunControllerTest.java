@@ -33,11 +33,18 @@ class RunControllerTest {
                 .POST(HttpRequest.BodyPublishers.ofString(json)).build();
     }
 
+    private static void assertWorker(String start) {
+        long pid = JsonMapper.builder().build().readTree(start.substring(5)).required("workerPid").asLong();
+        assertTrue(pid > 0);
+        assertNotEquals(ProcessHandle.current().pid(), pid);
+    }
+
     @Test void streamsBothStrategiesAndVerifiesDigests() throws Exception {
         var response = client.send(request(4, 2, 20), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
         String data = response.body();
+        assertWorker(data.lines().findFirst().orElseThrow());
         assertEquals(8, data.lines().filter(line -> line.contains("\"type\":\"task\"")).count());
         assertEquals(2, data.lines().filter(line -> line.contains("\"type\":\"timing\"")).count());
         assertTrue(data.contains("\"verified\""));
@@ -53,7 +60,8 @@ class RunControllerTest {
         var lines = response.body().lines().filter(line -> line.startsWith("data:")).toList();
         assertEquals(7, lines.size());
         assertTrue(lines.getFirst().contains("\"start\""));
-        assertTrue(lines.get(2).contains("demo-"));
+        assertWorker(lines.getFirst());
+        assertTrue(lines.get(2).contains("\"thread\":\"main\""));
         assertTrue(lines.get(3).contains("NEW"));
         assertTrue(lines.get(4).contains("worker-1"));
         assertTrue(lines.get(5).contains("TERMINATED"));

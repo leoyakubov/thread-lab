@@ -101,6 +101,7 @@ export const levels = [
   'Production Scenarios',
   'JVM & Performance',
   'Distributed Concurrency',
+  'Java Concurrency in Frameworks',
 ]
 
 export const useProgress = defineStore('progress', () => {

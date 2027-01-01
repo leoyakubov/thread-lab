@@ -10,7 +10,7 @@ More workers can overlap blocking waits, compete for CPU time or spend their tim
 
 Images make these trade-offs concrete. Uploading bytes uses the network, hashing them uses CPU time and a simulated delay lets you vary blocking independently. The browser displays worker timelines and the backend verifies every SHA-256 result. Timings describe this run on a shared JVM. Repeat the experiment before drawing performance conclusions.
 
-**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with the [execution fundamentals guide](https://thread-lab.pages.dev/#/level/0/theory) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API and CLI run the same Java experiments. The [Playground](https://thread-lab.pages.dev/#/playground) accepts generated data and JPG/PNG batches. Image transformations, persistent storage, the monitoring dashboard and virtual thread experiments are planned.
+**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with the [execution fundamentals guide](https://thread-lab.pages.dev/#/level/0/theory) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API launches a [separate JVM per experiment](#experiment-isolation). The CLI uses the same Java workloads. The [Playground](https://thread-lab.pages.dev/#/playground) accepts generated data and JPG/PNG batches. Image transformations, persistent storage, the monitoring dashboard and virtual thread experiments are planned.
 
 [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
@@ -167,7 +167,7 @@ Run the [same source](backend/lab-experiments/src/main/java/dev/threadlab/experi
 java backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java
 ```
 
-The local caller is `main`. The API uses a named `demo-…` platform thread. Names and IDs can vary between runs. The example uses a platform thread because calling `run()` directly on a virtual thread does nothing.
+Both the CLI and the web worker call the example from their own `main` thread. Names and IDs can vary between runs. The example uses a platform thread because calling `run()` directly on a virtual thread does nothing.
 
 ### Lesson 1.2 walkthrough
 
@@ -261,7 +261,25 @@ curl -N -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/api/ex
 
 The last command needs the API running. The [scenario registry](backend/lab-experiments/src/main/java/dev/threadlab/experiments/ClassicLabs.java) accepts only the listed names. Each observation carries an actor, action, value, explanation and numeric amount for charts. Java tests verify ordering, cancellation behavior in the earlier labs, both queue boundaries, input digests, lock ownership and successful completion. No test assumes a fixed winner or speedup.
 
-**Process isolation.** Lessons 1.5 and 1.11 run only bundled probe classes in disposable child JVMs. The parent runs one child at a time with a 24 MiB Java heap limit and a six-second deadline per child. It requires a writable temporary directory and permission to start Java. Child processes receive no inherited environment variables. A timeout or cancellation triggers cleanup. All other lessons run in the main JVM.
+### Experiment isolation
+
+Spring Boot owns the HTTP API, validates settings and image headers, limits admission, assigns run IDs and streams events. Each accepted Playground or live lesson run gets a fresh **Java 25 worker process**. The worker classpath contains only `lab-core`, `lab-workloads` and `lab-experiments`. The local CLI already runs in a standalone JVM. Browser-only diagrams do not start workers.
+
+```text
+Browser → Spring Boot API → ProcessBuilder → ExperimentWorker
+             ↑                    stdin → settings and optional image bytes
+             └── event pipe ← stdout  ← observations, timings and results
+Browser ← SSE from the API
+```
+
+- [WorkerClasspath](backend/lab-api/src/main/java/dev/threadlab/api/WorkerClasspath.java) uses compiled classes during development. The packaged API extracts the three bundled JARs into a private temporary directory once, then removes them on normal shutdown. The container needs writable temporary storage and permission to launch Java.
+- [WorkerProcess](backend/lab-api/src/main/java/dev/threadlab/api/WorkerProcess.java) calls the current Java installation directly with a fixed main class, a cleared environment, Serial GC, an 8 MiB initial heap, a 32 MiB maximum heap and `-XX:ActiveProcessorCount=2`. The last flag sets the JVM's processor count for sizing decisions. It does not reserve cores or enforce an OS quota.
+- [ExperimentWorker](backend/lab-experiments/src/main/java/dev/threadlab/experiments/ExperimentWorker.java) accepts predefined lesson names or a bounded batch. Files travel through standard input with length prefixes. No user code, JVM flags, commands or file paths are accepted. [EventPipe](backend/lab-experiments/src/main/java/dev/threadlab/experiments/EventPipe.java) carries a fixed set of binary messages. The API forwards observations and reports verification only after a successful process exit.
+- The first SSE event includes `id`, `java` and `workerPid`. Compare the PID displayed in Playground across runs. Use the UUID for cancellation. Operating systems can eventually reuse PIDs.
+- Two runs can execute concurrently. A DELETE, detected stream disconnect, API shutdown or 28-second deadline stops the worker. The supervisor allows 750 ms for shutdown before forcing termination. A 30-second watchdog also runs inside the worker. Lessons 1.5 and 1.11 each launch their own short-lived probe JVMs, one at a time, with a 24 MiB heap limit and six-second timeout per probe.
+- A standalone worker separates heap, thread and GC activity from Spring. Workers still compete for host resources. Process isolation is not a security sandbox. The API only runs bundled examples. The heap limits exclude native memory and thread stacks.
+
+**Measurement boundaries.** Both Playground phases use the same inputs and worker JVM. Upload, header validation, worker startup, pipe transfer of inputs and task preparation happen before timing. Each phase includes Java execution, instrumentation and scheduling. The pool phase includes creation and shutdown. The sequential phase runs first, so class loading and JIT warmup can affect comparisons. Use repeated runs and dedicated benchmarks for performance claims.
 
 ### Progress and authoring
 
@@ -428,7 +446,7 @@ Vue → REST → Job API / Benchmark API → Job Manager → Runner
                                                      I/O → CPU → storage
 ```
 
-Start in one JVM. The Job Manager tracks state and the scheduler coordinates timeouts and retries. Compare one shared executor with separate read, CPU and write pools. Try 50 readers, 8 CPU workers, a queue of 100 and 20 concurrent writes.
+The current API supervises a separate local JVM per run. A future Job Manager will track persistent state and coordinate retries. Compare one shared executor with separate read, CPU and write pools. Try 50 readers, 8 CPU workers, a queue of 100 and 20 concurrent writes.
 
 | Request | Behavior |
 | --- | --- |
@@ -505,6 +523,7 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 | 7 | What happens when demand exceeds capacity? | Bound the pipeline and handle failures |
 | 8 | Which resource limits throughput? | Correlate dashboard metrics with JVM profiles |
 | 9 | What changes when workers run in different processes? | Recover jobs and prevent duplicate effects |
+| 10 | How do frameworks schedule requests and propagate context? | Compare HTTP stacks under the same load and resource limits |
 
 ### Level 0 — Execution fundamentals
 
@@ -611,6 +630,25 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 - [ ] Compare optimistic and pessimistic locking under different database isolation levels when workers claim the same job.
 - [ ] Test distributed lock expiry and stale writes. Coordinate a shared rate limit across workers and measure total throughput.
 
+### Level 10 — Java Concurrency in Frameworks
+
+Planned after distributed concurrency. Follow the same media request from admission through completion. Use dedicated local servers for these experiments so framework threads are part of the measured system. Keep the existing Spring Boot API as the control plane.
+
+- [ ] **10.1 How HTTP servers handle requests.** Trace a request from the socket to the handler and response.
+- [ ] **10.2 JDK HttpServer and executors.** Run the same endpoint with a fixed pool and a virtual thread per request.
+- [ ] **10.3 Tomcat thread pools.** Find where requests wait as connectors, workers and queues saturate.
+- [ ] **10.4 Spring Boot threading model.** Follow a Spring MVC request through filters, controllers and services.
+- [ ] **10.5 Spring @Async and TaskExecutor.** Check proxy boundaries, executor selection, failures and context propagation.
+- [ ] **10.6 Spring @Scheduled.** Compare fixed rate and fixed delay with slow and overlapping jobs.
+- [ ] **10.7 Spring MVC vs WebFlux.** Measure blocking and reactive handlers with the same downstream limit.
+- [ ] **10.8 Netty and the event loop.** Observe the effect of blocking an event loop and move work to a bounded executor.
+- [ ] **10.9 Reactive programming vs virtual threads.** Compare cancellation, backpressure and resource use under load.
+- [ ] **10.10 Database and thread pools.** Vary connection and worker counts independently and measure acquisition waits.
+- [ ] **10.11 Spring transactions and ThreadLocal.** Trace transaction boundaries when work moves to another thread.
+- [ ] **10.12 Framework performance comparison.** Compare JDK HttpServer, Javalin, Spring MVC with platform or virtual threads, and WebFlux using matched workloads, warmups and resource budgets.
+
+For the final comparison, fix payloads, offered request rate, CPU and heap budgets, downstream capacity and timeouts. Verify results and report throughput, p50/p95/p99 latency, queue depth, rejected requests and errors together.
+
 ## Broken Playground
 
 Provide a prediction, reproducer, broken code, diagnostic evidence, fix and rerun for each scenario. Isolate potentially hanging or resource-intensive experiments in child JVMs with heap, task and thread limits. The parent enforces a deadline, collects diagnostics and stops stalled children.
@@ -644,9 +682,10 @@ The first local live demo is available. The public demo connects Cloudflare Page
 6. [x] **First public release.** Deploy the frontend and API with request and resource limits.
    - [x] Automate frontend checks and Pages uploads.
    - [x] Publish The Project, the interactive architecture and pipeline, and project applications for Levels 0–2.
+   - [x] Run all web experiments in disposable JVMs with bounded event streams and cancellation.
    - [x] Compare uploaded JPEG and PNG batches with the same sequential and pool runner as generated inputs.
    - [ ] Add persistence when history requires it.
-7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
+7. [ ] **Levels 1–10.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
    - [x] Add multi-level navigation, per-level progress, the experiments module, shared event streaming and Lesson 1.1.
    - [x] Publish Lesson 1.2 with six selectable JVM snapshots, playback and cancellation tests.
    - [x] Publish Lesson 1.3 with measured sleep and join intervals, synchronized replay and a comparison of two launch strategies.
@@ -682,10 +721,10 @@ thread-lab/
 │   ├── lab-workloads/     # Generated inputs and media operations
 │   ├── lab-runner/        # CLI, measurements and reports
 │   ├── lab-strategies/    # Advanced execution strategies
-│   ├── lab-experiments/   # Scenarios and teaching examples
+│   ├── lab-experiments/   # Standalone worker, event protocol and teaching examples
 │   ├── lab-monitoring/    # MXBeans, Micrometer and JFR
 │   ├── lab-benchmarks/    # JMH and jcstress
-│   └── lab-api/           # Spring Boot, REST and SSE
+│   └── lab-api/           # Spring Boot, JVM supervision, REST and SSE
 ├── content/levels/        # English lessons, exercises and quizzes
 ├── frontend/              # Vue, TypeScript and ECharts
 ├── infrastructure/

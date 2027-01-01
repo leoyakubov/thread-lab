@@ -27,6 +27,7 @@ const running = ref(false),
   message = ref(''),
   digest = ref('')
 const java = ref<number>()
+const workerPid = ref<number>()
 const log = ref<Task[]>([])
 const times = ref<Partial<Record<Phase, number>>>({})
 const phases = ['sequential', 'pool'] as const
@@ -43,6 +44,7 @@ checkJvm()
   .catch(() => {})
   .finally(() => (connecting.value = false))
 function reset() {
+  workerPid.value = undefined
   digests.value = []
   log.value = []
   times.value = {}
@@ -101,6 +103,7 @@ async function run() {
         case 'start':
           id.value = event.id
           java.value = event.java
+          workerPid.value = event.workerPid
           break
         case 'phase':
           message.value = event.phase === 'pool' ? 'Running fixed pool…' : 'Running sequentially…'
@@ -254,6 +257,10 @@ onUnmounted(() => {
       </div>
     </div>
     <div class="results">
+      <div class="legend">
+        {{ workerPid ? 'Worker JVM · PID ' + workerPid : 'One isolated JVM per run' }} ·
+        <RouterLink to="/project">How it works →</RouterLink>
+      </div>
       <div class="flex items-center gap-2">
         <Activity :size="19" />
         <h2>Execution timeline</h2>
@@ -318,7 +325,8 @@ onUnmounted(() => {
       <p>
         {{ tasks }} tasks fit into {{ waves }} {{ waves === 1 ? 'wave' : 'waves' }} of up to
         {{ workers }} workers. The estimate counts waits only. JVM measurements include scheduling,
-        hashing and executor setup. Thread.sleep models a delay without transferring data.
+        hashing and executor setup. Starting the worker JVM and transferring inputs happen before
+        timing. Thread.sleep models a delay without transferring data.
       </p>
       <p v-if="!origin && !java && !connecting">
         Start the local API after building with ./mvnw verify. Estimates work offline.

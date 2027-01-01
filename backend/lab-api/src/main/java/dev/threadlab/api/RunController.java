@@ -1,13 +1,9 @@
 package dev.threadlab.api;
 
-import dev.threadlab.core.Execution;
-import dev.threadlab.experiments.ClassicLabs;
-import dev.threadlab.experiments.RunVsStart;
-import dev.threadlab.experiments.SleepAndJoin;
-import dev.threadlab.experiments.ThreadLifecycle;
-import dev.threadlab.workloads.Workloads;
-import dev.threadlab.workloads.Workloads.Result;
+import dev.threadlab.experiments.ExperimentWorker;
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,8 +18,29 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @CrossOrigin(origins = "${app.frontend-origin:https://thread-lab.pages.dev}")
 @RequestMapping("/api")
 public class RunController {
+    private static final System.Logger LOG = System.getLogger(RunController.class.getName());
     private final Semaphore slots = new Semaphore(2);
     private final Map<UUID, Thread> active = new ConcurrentHashMap<>();
+
+    private final WorkerProcess worker;
+
+    RunController(WorkerClasspath classpath) {
+        worker = new WorkerProcess(classpath, Duration.ofSeconds(28));
+    }
+
+    @PreDestroy
+    void stopWorkers() {
+        var running = List.copyOf(active.values());
+        running.forEach(Thread::interrupt);
+        for (Thread thread : running) {
+            try {
+                thread.join(1500);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+    }
 
     record Settings(int tasks, int workers, int waitMs) {
         void validate() {
@@ -49,7 +66,7 @@ public class RunController {
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter start(@RequestBody Settings settings) {
         settings.validate();
-        return compareBatch(settings, Workloads.simulatedIo(settings.tasks(), settings.waitMs(), 42));
+        return stream(WorkerProcess.batch(settings.tasks(), settings.workers(), settings.waitMs(), List.of()));
     }
 
     @PostMapping(value = "/runs/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
@@ -58,63 +75,17 @@ public class RunController {
                              @RequestParam("workers") int workers, @RequestParam("waitMs") int waitMs) {
         var settings = new Settings(files.size(), workers, waitMs);
         settings.validate();
-        return compareBatch(settings, ImageBatch.tasks(files, waitMs));
-    }
-
-    private SseEmitter compareBatch(Settings settings, List<Callable<Result>> tasks) {
-        return stream(events -> {
-            var baseline = measure("sequential", tasks, settings, events);
-            var pool = measure("pool", tasks, settings, events);
-            if (!baseline.equals(pool)) throw new IllegalStateException("Digest mismatch");
-            events.add(Map.of("type", "verified", "count", pool.size(), "digest", pool.getFirst().digest(),
-                    "digests", pool.stream().map(Result::digest).toList()));
-        });
-    }
-
-    @PostMapping(value = "/experiments/run-vs-start", consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter compare() {
-        return stream(events -> {
-            RunVsStart.compare(point -> events.add(Map.of("type", "observation", "point", point)));
-            events.add(Map.of("type", "verified"));
-        });
-    }
-
-    @PostMapping(value = "/experiments/thread-lifecycle", consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter lifecycle() {
-        return stream(events -> {
-            ThreadLifecycle.observe(point -> events.add(Map.of("type", "observation", "point", point)));
-            events.add(Map.of("type", "verified"));
-        });
-    }
-
-    @PostMapping(value = "/experiments/sleep-and-join", consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter sleepAndJoin() {
-        return stream(events -> {
-            SleepAndJoin.compare(point -> events.add(Map.of("type", "observation", "point", point)));
-            events.add(Map.of("type", "verified"));
-        });
+        return stream(WorkerProcess.batch(files.size(), workers, waitMs, ImageBatch.inputs(files)));
     }
 
     @PostMapping(value = "/experiments/{lesson}", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter classic(@PathVariable("lesson") String lesson) {
-        var scenario = ClassicLabs.LESSONS.get(lesson);
-        if (scenario == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        return stream(events -> {
-            scenario.run(point -> events.add(Map.of("type", "observation", "point", point)));
-            events.add(Map.of("type", "verified"));
-        });
+    public SseEmitter lesson(@PathVariable("lesson") String lesson) {
+        if (!ExperimentWorker.supports(lesson)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return stream(WorkerProcess.lesson(lesson));
     }
 
-    @FunctionalInterface
-    private interface Experiment {
-        void run(BlockingQueue<Map<String, Object>> events) throws Exception;
-    }
-
-    private SseEmitter stream(Experiment experiment) {
+    private SseEmitter stream(WorkerProcess.Request request) {
         if (!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         var id = UUID.randomUUID();
         var stream = new SseEmitter(30_000L);
@@ -122,12 +93,15 @@ public class RunController {
         var events = new ArrayBlockingQueue<Map<String, Object>>(2 * 24 + 6);
         Thread runner = Thread.ofPlatform().name("demo-" + id.toString().substring(0, 8)).unstarted(() -> {
             try {
-                events.add(Map.of("type", "start", "id", id, "java", Runtime.version().feature()));
-                experiment.run(events);
+                var verified = worker.run(request, process ->
+                        events.add(Map.of("type", "start", "id", id, "java", Runtime.version().feature(),
+                                "workerPid", process.pid())), events::add);
+                events.add(verified);
             } catch (InterruptedException cancelled) {
                 events.add(Map.of("type", "cancelled"));
                 Thread.currentThread().interrupt();
             } catch (Exception failure) {
+                LOG.log(System.Logger.Level.WARNING, "Worker failed for run " + id, failure);
                 events.add(Map.of("type", "failed"));
             } finally {
                 active.remove(id);
@@ -157,24 +131,5 @@ public class RunController {
             }
         });
         return stream;
-    }
-
-    private List<Result> measure(String phase, List<Callable<Result>> tasks, Settings settings,
-                                 BlockingQueue<Map<String, Object>> events) throws Exception {
-        events.add(Map.of("type", "phase", "phase", phase));
-        long start = System.nanoTime();
-        var observed = tasks.stream().<Callable<Result>>map(task -> () -> {
-            long begin = System.nanoTime();
-            Result result = task.call();
-            events.add(Map.of("type", "task", "phase", phase, "task", result.id(),
-                    "thread", Thread.currentThread().getName(),
-                    "startMs", (begin - start) / 1e6, "endMs", (System.nanoTime() - start) / 1e6));
-            return result;
-        }).toList();
-        var results = phase.equals("sequential")
-                ? Execution.sequential(observed)
-                : Execution.fixedPool(observed, settings.workers());
-        events.add(Map.of("type", "timing", "phase", phase, "ms", (System.nanoTime() - start) / 1e6));
-        return results;
     }
 }

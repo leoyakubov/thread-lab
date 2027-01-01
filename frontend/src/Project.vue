@@ -12,6 +12,21 @@ const evolution = [
   'Apply backpressure, rate limits, retries and cancellation.',
   'Profile allocation, garbage collection and CPU usage under load.',
   'Distribute work across processes and design for partial failure.',
+  'Trace request threads and compare server models with the same batch and resource limits.',
+]
+const frameworks = [
+  'How HTTP servers handle requests',
+  'JDK HttpServer and executors',
+  'Tomcat thread pools',
+  'Spring Boot threading model',
+  'Spring @Async and TaskExecutor',
+  'Spring @Scheduled',
+  'Spring MVC vs WebFlux',
+  'Netty and the event loop',
+  'Reactive programming vs virtual threads',
+  'Database and thread pools',
+  'Spring transactions and ThreadLocal',
+  'Framework performance comparison',
 ]
 </script>
 <template>
@@ -34,10 +49,24 @@ const evolution = [
     <Pipeline />
     <h2>Architecture</h2>
     <p>
-      One request starts both runs. Follow the batch from your browser to the JVM and back. The
-      server runs a predefined workload and returns observations.
+      Spring Boot handles HTTP, upload validation, cancellation and event streaming. It starts a
+      fresh Java process for each lesson demo or Playground run. The experiment has its own heap,
+      threads and garbage collector. Select a step to follow the handoff.
     </p>
     <Pipeline architecture />
+    <h2>What does the timer include?</h2>
+    <p>
+      The API sends settings and optional image bytes through a pipe. Inside the worker, Java
+      prepares one batch and times both phases in sequence. The clock excludes process startup and
+      input transfer. It includes task scheduling, hashing, simulated waits and pool setup and
+      shutdown.
+    </p>
+    <p>
+      Run twice and compare the worker PIDs in the Playground. Each worker starts with a fresh JVM
+      and a 32 MiB heap limit. Spring and the worker still share the host’s CPU and memory budget.
+      The API stops a worker that exceeds 28 seconds. Cancelling a run stops that process without
+      restarting the API.
+    </p>
     <h2>Strategy comparison</h2>
     <div class="strategies">
       <div class="box">
@@ -70,6 +99,19 @@ const evolution = [
         ><br />{{ evolution[i] }}
       </div>
     </div>
+    <details>
+      <summary>Level 10 · Java Concurrency in Frameworks · Planned</summary>
+      <p>
+        Where does a request wait when the web server has more threads than the database has
+        connections? Follow requests across framework boundaries and test the trade-offs.
+      </p>
+      <p v-for="(topic, i) in frameworks" :key="topic">
+        <strong>10.{{ i + 1 }}</strong> · {{ topic }}
+      </p>
+      <a :href="repo + '#level-10--java-concurrency-in-frameworks'"
+        >See the experiments on GitHub ↗</a
+      >
+    </details>
     <h2>What comes next?</h2>
     <p>
       The planned dashboard will connect CPU, heap and queue measurements to individual stages. The
