@@ -109,6 +109,30 @@ class RunControllerTest {
         assertEquals("verified", events.getLast().required("type").asString());
     }
 
+    @Test @Timeout(40) void classicLessonsUseBoundedStreams() throws Exception {
+        var mapper = JsonMapper.builder().build();
+        for (String slug : dev.threadlab.experiments.ClassicLabs.LESSONS.keySet()) {
+            var request = HttpRequest.newBuilder(runs.resolve("experiments/" + slug))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, response.statusCode(), slug);
+            var events = response.body().lines().filter(line -> line.startsWith("data:"))
+                    .map(line -> mapper.readTree(line.substring(5))).toList();
+            assertEquals("start", events.getFirst().required("type").asString());
+            assertEquals("verified", events.getLast().required("type").asString(), slug);
+            assertTrue(events.size() >= 3 && events.size() <= 54);
+            for (var event : events.subList(1, events.size() - 1)) {
+                assertEquals("observation", event.required("type").asString());
+                assertTrue(event.required("point").has("actor"));
+            }
+        }
+        var unknown = HttpRequest.newBuilder(runs.resolve("experiments/unknown"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+        assertEquals(404, client.send(unknown, HttpResponse.BodyHandlers.discarding()).statusCode());
+    }
+
     @Test void enforcesLimits() throws Exception {
         for (var bad : java.util.List.of(request(25, 1, 100), request(1, 0, 100), request(1, 2, 501))) {
             assertEquals(400, client.send(bad, HttpResponse.BodyHandlers.discarding()).statusCode());

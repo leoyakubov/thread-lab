@@ -25,6 +25,7 @@ import { marked } from 'marked'
 import hljs from 'highlight.js/lib/core'
 import java from 'highlight.js/lib/languages/java'
 import { levels, published, lessons, useProgress, repo, lab } from './course'
+import ClassicDemo from './ClassicDemo.vue'
 import SleepAndJoinDemo from './SleepAndJoinDemo.vue'
 import RunDemo from './RunDemo.vue'
 import Home from './Home.vue'
@@ -54,13 +55,14 @@ const index = computed(() =>
 const lesson = computed(() => lessons[index.value])
 const group = computed(() => published[lesson.value.level])
 const completed = computed(() => progress.count(lesson.value.level))
-const live = computed(() =>
-  ['run-vs-start', 'thread-lifecycle', 'sleep-and-join'].includes(lesson.value.slug),
-)
+const live = computed(() => lesson.value.level === 1)
 const resume = ref(lessons.findIndex((l) => l.slug === localStorage.getItem('last-lesson')))
 const done = computed(() => progress.completed.includes(lesson.value.slug))
 const tab = computed(() => tabs.find((t) => t.slug === route.params.tab)?.slug || '')
 const source = computed(() => hljs.highlight(lesson.value.code, { language: 'java' }).value)
+const probeSource = computed(() =>
+  lesson.value.probeCode ? hljs.highlight(lesson.value.probeCode, { language: 'java' }).value : '',
+)
 const path = (i: number, section = '') =>
   '/learn/' + lessons[i].slug + (section ? '/' + section : '')
 watch(
@@ -203,6 +205,14 @@ watch(
               :prediction="lesson.prediction"
               :answer="lesson.answer"
             />
+            <ClassicDemo
+              v-else-if="lesson.predictions && lesson.expected !== undefined"
+              :slug="lesson.slug"
+              :prediction="lesson.prediction"
+              :choices="lesson.predictions"
+              :expected="lesson.expected"
+              :answer="lesson.answer"
+            />
             <RunDemo
               v-else-if="live"
               :lifecycle="lesson.slug === 'thread-lifecycle'"
@@ -236,6 +246,10 @@ watch(
                 >View full source on GitHub ↗</a
               >
             </p>
+            <template v-if="lesson.probe">
+              <h2>Child JVM · {{ lesson.probe }}.java</h2>
+              <pre><code v-html="probeSource"></code></pre>
+            </template>
             <RouterLink :to="live ? path(index) : '/playground'">Run in Live Demo →</RouterLink>
             <h2>Predict the outcome</h2>
             <p>{{ lesson.prediction }}</p>
@@ -249,8 +263,16 @@ watch(
             <p>{{ lesson.practice }}</p>
             <template v-if="live">
               <RouterLink :to="path(index)">Open Live Demo →</RouterLink>
-              <p>From the repository root with JDK 25, run the source file directly.</p>
-              <pre><code>java backend/lab-experiments/src/main/java/dev/threadlab/experiments/{{ lesson.source }}.java</code></pre>
+              <p>
+                Run from the repository root with JDK 25{{
+                  lesson.predictions ? ' in a POSIX shell or WSL' : ''
+                }}.
+              </p>
+              <pre v-if="lesson.predictions"><code>./mvnw -pl backend/lab-experiments -am compile
+java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/classes dev.threadlab.experiments.ClassicLabs {{ lesson.slug }}</code></pre>
+              <pre
+                v-else
+              ><code>java backend/lab-experiments/src/main/java/dev/threadlab/experiments/{{ lesson.source }}.java</code></pre>
             </template>
             <p v-else>
               <a :href="lab" target="_blank" rel="noopener">Local Java lab ↗</a> ·
@@ -286,6 +308,26 @@ watch(
               <strong>{{ choice === lesson.correct ? 'Correct.' : 'Not quite.' }}</strong>
               {{ lesson.why }}
             </p>
+          </section>
+          <section
+            v-if="
+              lesson.level === 1 &&
+              index === lessons.length - 1 &&
+              completed === group.lessons.length
+            "
+            class="box"
+          >
+            <h2>Level 1 complete</h2>
+            <p>
+              All 12 lessons are marked complete. Can you explain why the queue needs a loop even
+              with one consumer?
+            </p>
+            <details>
+              <summary>Check your reasoning</summary>
+              A wait can return without a matching notification. Recheck the queue under the monitor
+              before removing an item. In Level 2 you will explore how writes become visible across
+              threads.
+            </details>
           </section>
           <div class="lesson-footer flex items-center">
             <RouterLink v-if="index" :to="path(index - 1)"

@@ -1,8 +1,5 @@
 import fundamentals from '../../content/levels/00-execution-fundamentals/level.json'
 import classic from '../../content/levels/01-classic-threads/level.json'
-import sleepAndJoin from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/SleepAndJoin.java?raw'
-import lifecycle from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/ThreadLifecycle.java?raw'
-import runVsStart from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java?raw'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import execution from '../../backend/lab-core/src/main/java/dev/threadlab/core/Execution.java?raw'
@@ -16,13 +13,21 @@ const texts = import.meta.glob('../../content/levels/*/*.md', {
 
 export const repo = 'https://github.com/leoyakubov/thread-lab'
 export const lab = repo + '/blob/main/docs/experiments/00-execution-fundamentals.md'
+const experimentFiles = import.meta.glob(
+  '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/*.java',
+  { eager: true, query: '?raw', import: 'default' },
+) as Record<string, string>
 const sources: Record<string, string> = {
   Execution: execution,
   Workloads: workloads,
-  RunVsStart: runVsStart,
-  ThreadLifecycle: lifecycle,
-  SleepAndJoin: sleepAndJoin,
+  ...Object.fromEntries(
+    Object.entries(experimentFiles).map(([file, text]) => [
+      file.split('/').pop()!.replace('.java', ''),
+      text,
+    ]),
+  ),
 }
+const probes: Record<string, string> = { DaemonThreads: 'ShutdownProbe', Deadlocks: 'LockProbe' }
 const manifests = [
   { ...fundamentals, folder: '00-execution-fundamentals' },
   { ...classic, folder: '01-classic-threads' },
@@ -36,13 +41,21 @@ export const lessons = manifests.flatMap((level, levelIndex) =>
       (line) => line.includes(' static ') && line.includes(' ' + lesson.method + '('),
     )
     const end = lines.findIndex((line, n) => n > start && line === '    }')
-    const code = lines
+    const excerpt = lines
       .slice(start, end + 1)
       .map((line) => line.slice(4))
       .join('\n')
     return {
       ...lesson,
-      code,
+      code: excerpt,
+      probe: probes[lesson.source],
+      probeCode: sources[probes[lesson.source]],
+      predictions:
+        'predictions' in lesson && Array.isArray(lesson.predictions)
+          ? lesson.predictions
+          : undefined,
+      expected:
+        'expected' in lesson && typeof lesson.expected === 'number' ? lesson.expected : undefined,
       level: levelIndex,
       number: levelIndex + '.' + (i + 1),
       text: texts['../../content/levels/' + level.folder + '/' + lesson.slug + '.md'],

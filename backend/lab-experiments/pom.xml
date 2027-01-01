@@ -10,4 +10,11 @@
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>lab-experiments</artifactId>
+    <dependencies>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>lab-workloads</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
 </project>

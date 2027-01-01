@@ -11,6 +11,7 @@ const lessons = [...base, ...classic]
 
 test('Lesson routes are unique across levels', () => {
   assert.equal(base.length, 5)
+  assert.equal(classic.length, 12)
   assert.equal(classic[0].slug, 'run-vs-start')
   assert.equal(classic[1].slug, 'thread-lifecycle')
   assert.equal(classic[2].slug, 'sleep-and-join')
@@ -37,13 +38,17 @@ for (const lesson of lessons) {
     assert.ok(lesson.options[lesson.correct])
     assert.ok(lesson.options.length >= 2)
     assert.equal(new Set(lesson.options).size, lesson.options.length)
-    const module = {
-      Execution: 'core',
-      Workloads: 'workloads',
-      RunVsStart: 'experiments',
-      ThreadLifecycle: 'experiments',
-      SleepAndJoin: 'experiments',
-    }[lesson.source]
+    const module = classic.includes(lesson)
+      ? 'experiments'
+      : { Execution: 'core', Workloads: 'workloads' }[lesson.source]
+    if (classic.indexOf(lesson) >= 3) {
+      assert.ok(lesson.predictions[lesson.expected])
+      assert.equal(new Set(lesson.predictions).size, 3)
+      const registry = read(
+        '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/ClassicLabs.java',
+      )
+      assert.ok(registry.includes('"' + lesson.slug + '", ' + lesson.source + '::run'))
+    }
     const source = read(
       '../../backend/lab-' +
         module +

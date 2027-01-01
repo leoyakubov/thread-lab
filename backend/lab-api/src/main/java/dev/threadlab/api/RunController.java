@@ -1,6 +1,7 @@
 package dev.threadlab.api;
 
 import dev.threadlab.core.Execution;
+import dev.threadlab.experiments.ClassicLabs;
 import dev.threadlab.experiments.RunVsStart;
 import dev.threadlab.experiments.SleepAndJoin;
 import dev.threadlab.experiments.ThreadLifecycle;
@@ -79,6 +80,17 @@ public class RunController {
     public SseEmitter sleepAndJoin() {
         return stream(events -> {
             SleepAndJoin.compare(point -> events.add(Map.of("type", "observation", "point", point)));
+            events.add(Map.of("type", "verified"));
+        });
+    }
+
+    @PostMapping(value = "/experiments/{lesson}", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter classic(@PathVariable("lesson") String lesson) {
+        var scenario = ClassicLabs.LESSONS.get(lesson);
+        if (scenario == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return stream(events -> {
+            scenario.run(point -> events.add(Map.of("type", "observation", "point", point)));
             events.add(Map.of("type", "verified"));
         });
     }

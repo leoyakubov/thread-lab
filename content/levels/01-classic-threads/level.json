@@ -48,6 +48,249 @@
       "why": "join() observes termination. The worker can finish before anyone calls join(), so the caller has no remaining work to wait for.",
       "interview": "Can Thread.sleep(500) replace worker.join() if the task usually takes 100 ms?",
       "response": "No. A delay gives neither a completion guarantee nor the happens-before relationship of a successful join. For a deadline, use a timed join, check whether the worker is still alive and decide how to handle a timeout."
+    },
+    {
+      "slug": "interruption",
+      "title": "Thread Interruption",
+      "source": "Interruption",
+      "method": "run",
+      "minutes": 9,
+      "intro": "Cancel a sleeping worker and track its interrupt flag through the catch block. Learn when to propagate an interruption and when to restore it.",
+      "prediction": "What is the worker’s interrupt flag on entry to the catch block?",
+      "predictions": [
+        "true",
+        "false",
+        "No exception"
+      ],
+      "expected": 1,
+      "answer": "The sleep call throws InterruptedException and clears the status. The worker can restore it with Thread.currentThread().interrupt().",
+      "practice": "Step through the two reads after restoration. In the local example, replace Thread.interrupted() with self.isInterrupted(). Predict the next reading and verify it.",
+      "question": "Which call reads the current interrupt status and clears it?",
+      "options": [
+        "worker.isInterrupted()",
+        "Thread.currentThread()",
+        "Thread.interrupted()"
+      ],
+      "correct": 2,
+      "why": "The static interrupted() inspects and clears the current thread. isInterrupted() observes the receiver without clearing it.",
+      "interview": "How should a worker handle an InterruptedException when its interface cannot throw it?",
+      "response": "Clean up resources, restore the status with Thread.currentThread().interrupt() and return if cancellation is the policy. If the method can propagate InterruptedException, prefer passing it to its caller."
+    },
+    {
+      "slug": "daemon-threads",
+      "title": "Daemon Threads",
+      "source": "DaemonThreads",
+      "method": "run",
+      "minutes": 8,
+      "intro": "Watch two small JVMs exit. Find out whether a background worker gets time to finish after main returns.",
+      "prediction": "Which worker keeps its JVM alive after main returns?",
+      "predictions": [
+        "Regular worker",
+        "Daemon worker",
+        "Both"
+      ],
+      "expected": 0,
+      "answer": "A live non-daemon thread keeps the JVM running during normal shutdown. Daemon work may be cut short. The final output marker tells you what happened in each child.",
+      "practice": "Compare the final markers. Locally, change the worker to sleep for one second after joining main. Which process takes longer? Never join this worker from main while the worker is joining main.",
+      "question": "When must you set the daemon flag of a platform thread?",
+      "options": [
+        "After start()",
+        "Before start()",
+        "When main exits"
+      ],
+      "correct": 1,
+      "why": "Changing daemon status on a live platform thread throws IllegalThreadStateException.",
+      "interview": "Can a daemon thread reliably flush audit records at shutdown?",
+      "response": "No. Stop accepting new records, signal a managed writer to drain, and wait with a deadline. Persist important records before acknowledging success."
+    },
+    {
+      "slug": "thread-priorities",
+      "title": "Priorities and Scheduling",
+      "source": "ThreadPriorities",
+      "method": "run",
+      "minutes": 8,
+      "intro": "Release three workers together and compare their arrival order over three rounds. Look for the difference between a hint and a guarantee.",
+      "prediction": "Which priority is guaranteed to reach the recorder first?",
+      "predictions": [
+        "Priority 10",
+        "Priority 1",
+        "None"
+      ],
+      "expected": 2,
+      "answer": "The first arrival is an observation. Java priorities cannot establish an ordering dependency, even if every round looks identical.",
+      "practice": "Record three rounds and run again. Compare the requested priority in each worker name with the effective priority in the details. Locally reverse the creation order. Can the results prove a universal rule?",
+      "question": "How can B reliably read a result after A terminates?",
+      "options": [
+        "Raise A’s priority",
+        "Have B join A successfully",
+        "Call Thread.yield() in B"
+      ],
+      "correct": 1,
+      "why": "A successful join provides completion and visibility. Scheduler hints do not establish this dependency.",
+      "interview": "Why might three high-priority workers still queue behind a low-priority worker?",
+      "response": "If that worker owns a needed lock, the others depend on its progress. This is a priority inversion risk. Reduce lock scope and avoid slow operations under the lock."
+    },
+    {
+      "slug": "thread-per-task",
+      "title": "One Thread per Task",
+      "source": "ThreadPerTask",
+      "method": "run",
+      "minutes": 10,
+      "intro": "Process four generated inputs with four platform threads. Inspect startup cost, caller allocations and the digest produced for each input.",
+      "prediction": "How many platform workers does this batch create for four inputs?",
+      "predictions": [
+        "One",
+        "Four",
+        "One per CPU"
+      ],
+      "expected": 1,
+      "answer": "The launch loop explicitly creates four workers. The number of available cores affects scheduling, not this count.",
+      "practice": "Find the most expensive launch and compare its allocation with the next one. Run again and match digest prefixes by input ID. Locally increase the input count from four to eight and compare thread IDs.",
+      "question": "What does the allocation reading cover?",
+      "options": [
+        "Caller-side heap allocation during setup",
+        "The entire native stack",
+        "All memory used by the process"
+      ],
+      "correct": 0,
+      "why": "The management bean reports bytes allocated on the caller. It excludes native stacks and allocations made by the new worker.",
+      "interview": "Why can one platform thread per request fail under load?",
+      "response": "Each thread consumes native resources and adds scheduling overhead. Bound admission, reuse a limited pool for suitable tasks or use virtual threads for blocking work with separate downstream limits."
+    },
+    {
+      "slug": "race-conditions",
+      "title": "Race Conditions",
+      "source": "RaceConditions",
+      "method": "run",
+      "minutes": 9,
+      "intro": "Two workers finish one job each, but the dashboard reports one completion. Replay the exact reads and writes that lose an update.",
+      "prediction": "Both workers read zero before either writes. What is the final count?",
+      "predictions": [
+        "1",
+        "2",
+        "0"
+      ],
+      "expected": 0,
+      "answer": "Each worker computes 0 + 1 from its local snapshot. B stores 1 over A’s 1, so two completed jobs produce a count of one.",
+      "practice": "Draw columns for A’s local copy, B’s local copy and the shared field. Fill them in one step at a time. Then run Lesson 1.9 and locate the first different read.",
+      "question": "Would marking the shared counter volatile make count++ atomic?",
+      "options": [
+        "Yes, always",
+        "Only with two workers",
+        "No, the update still has multiple steps"
+      ],
+      "correct": 2,
+      "why": "Volatile provides visibility and ordering for the field. It does not combine the read, addition and write into a single atomic update.",
+      "interview": "Why can a concurrency bug disappear when you add logging?",
+      "response": "Logging changes timing and often adds synchronization. Control the interleaving in a small reproducer, then test the invariant under many schedules."
+    },
+    {
+      "slug": "synchronized",
+      "title": "Synchronized and Monitors",
+      "source": "SynchronizedCounter",
+      "method": "run",
+      "minutes": 9,
+      "intro": "Repair the lost update. Follow monitor ownership as two workers change the same progress counter.",
+      "prediction": "What count should two protected increments produce?",
+      "predictions": [
+        "0",
+        "1",
+        "2"
+      ],
+      "expected": 2,
+      "answer": "One monitor covers both the read and the write. The next owner sees the previous update and increments from one to two.",
+      "practice": "Step through both workers. Which one entered first? Compare with the race lesson. Locally move the read outside the synchronized block and explain which guarantee is lost even if the output happens to stay correct.",
+      "question": "Which choice protects a counter shared by two workers?",
+      "options": [
+        "A fresh lock for each call",
+        "The same lock around each complete increment",
+        "One lock for reads and a different one for writes"
+      ],
+      "correct": 1,
+      "why": "Monitor exclusion applies to contenders for the same object. Every access participating in the invariant must follow a consistent protocol.",
+      "interview": "What do mutual exclusion and visibility each contribute here?",
+      "response": "Exclusion keeps the read and write together. An unlock happens-before a subsequent lock of the same monitor, so the next owner observes earlier protected changes."
+    },
+    {
+      "slug": "lock-contention",
+      "title": "Lock Contention",
+      "source": "LockContention",
+      "method": "run",
+      "minutes": 10,
+      "intro": "Three workers perform the same 60 ms delay and one update. Move the delay outside the monitor and compare wait time, hold time and throughput.",
+      "prediction": "Where can the simulated delays overlap?",
+      "predictions": [
+        "Inside one shared lock",
+        "Outside the lock",
+        "Neither"
+      ],
+      "expected": 1,
+      "answer": "Sleep keeps an owned monitor locked. Moving independent work outside the critical section lets delays overlap while the update stays protected.",
+      "practice": "Compare the worst wait in each phase with its hold time. Run again and check whether the slowest worker changes. Locally halve the delay. Compare the batch totals and the final counts.",
+      "question": "Which operation releases an owned monitor while waiting?",
+      "options": [
+        "Object.wait() on that monitor",
+        "Thread.sleep()",
+        "Thread.yield()"
+      ],
+      "correct": 0,
+      "why": "Object.wait() releases that monitor and reacquires it before returning normally. Sleep and yield do not release an owned monitor.",
+      "interview": "How would you distinguish lock contention from expensive work in production?",
+      "response": "Compare blocked stacks and monitor events with CPU samples. Measure time waiting to acquire the lock separately from time inside it, and verify throughput under the same load."
+    },
+    {
+      "slug": "deadlocks",
+      "title": "Deadlocks and Lock Ordering",
+      "source": "Deadlocks",
+      "method": "run",
+      "minutes": 11,
+      "intro": "Inspect a circular wait between two monitors in an isolated JVM. Run the same operation again with a consistent lock order.",
+      "prediction": "Left owns A and needs B. Right owns B and needs A. Who can finish without intervention?",
+      "predictions": [
+        "Neither",
+        "Left",
+        "Right"
+      ],
+      "expected": 0,
+      "answer": "Each worker needs a monitor held by the other. Acquiring A before B on both paths removes this cycle. The first child exits with daemon workers and the second joins both workers.",
+      "practice": "Draw a wait-for graph before replaying the repair. Mark each owner. Explain why a gate requiring both threads to hold their first lock would itself hang the repaired version.",
+      "question": "What breaks the circular wait in this experiment?",
+      "options": [
+        "Increasing thread priority",
+        "Sleeping before a retry",
+        "Using the same global lock order"
+      ],
+      "correct": 2,
+      "why": "The second worker cannot acquire B first while the first worker holds A. A single order removes the reverse dependency.",
+      "interview": "Can interrupt() reliably recover a thread blocked entering synchronized?",
+      "response": "No. Intrinsic monitor acquisition does not respond to interruption that way. Prevent cycles with ordering, or use interruptible or timed explicit locks with cleanup and a recovery policy."
+    },
+    {
+      "slug": "producer-consumer",
+      "title": "Bounded Producer–Consumer Queue",
+      "source": "ProducerConsumer",
+      "method": "run",
+      "minutes": 12,
+      "intro": "Move four items through two slots. Watch the consumer wait for data and the producer wait for space without losing FIFO order.",
+      "prediction": "What must the producer do when both slots are occupied?",
+      "predictions": [
+        "Overwrite the oldest item",
+        "Wait for space",
+        "Keep the monitor and spin"
+      ],
+      "expected": 1,
+      "answer": "The producer waits in a loop and releases the monitor. A consumer removes the oldest item and signals waiters. Each awakened worker must reacquire the lock and recheck its condition.",
+      "practice": "Follow items 1–4 through both slots. Find the first full and empty waits. Locally reduce CAPACITY to one, run again and verify that the take order is unchanged. Explain why more workers would change the signaling policy.",
+      "question": "Why wrap wait() in a while loop?",
+      "options": [
+        "A wakeup does not prove the condition is true",
+        "It keeps the monitor locked during the wait",
+        "It guarantees FIFO scheduling of threads"
+      ],
+      "correct": 0,
+      "why": "A wakeup can be spurious or another worker can consume the available item before this thread reacquires the monitor. Check the predicate again.",
+      "interview": "When is notify() unsafe for a bounded buffer?",
+      "response": "With several producers and consumers sharing a wait set, notify() can wake a worker whose condition is still false. Use notifyAll() with guarded loops or separate notEmpty and notFull conditions."
     }
   ]
 }
