@@ -2,6 +2,7 @@ package dev.threadlab.api;
 
 import dev.threadlab.core.Execution;
 import dev.threadlab.experiments.RunVsStart;
+import dev.threadlab.experiments.ThreadLifecycle;
 import dev.threadlab.workloads.Workloads;
 import dev.threadlab.workloads.Workloads.Result;
 import java.io.IOException;
@@ -59,6 +60,15 @@ public class RunController {
     public SseEmitter compare() {
         return stream(events -> {
             RunVsStart.compare(point -> events.add(Map.of("type", "observation", "point", point)));
+            events.add(Map.of("type", "verified"));
+        });
+    }
+
+    @PostMapping(value = "/experiments/thread-lifecycle", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter lifecycle() {
+        return stream(events -> {
+            ThreadLifecycle.observe(point -> events.add(Map.of("type", "observation", "point", point)));
             events.add(Map.of("type", "verified"));
         });
     }

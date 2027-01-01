@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { Play, RotateCcw, Pause, StepForward, Workflow } from '@lucide/vue'
+import LifecycleTrace from './LifecycleTrace.vue'
 import ThreadTrace from './ThreadTrace.vue'
 import { BusyError, streamRun } from './api'
 
-defineProps<{ prediction: string; answer: string }>()
+const props = defineProps<{ prediction: string; answer: string; lifecycle: boolean }>()
 type Point = { step: string; thread: string; threadId: number; workerState: string | null }
-const choices = ['Caller twice', 'Caller → worker', 'Worker twice']
+const states = ['NEW', 'RUNNABLE', 'BLOCKED', 'WAITING', 'TIMED_WAITING', 'TERMINATED']
+const choices = props.lifecycle
+  ? ['WAITING', 'BLOCKED', 'TIMED_WAITING']
+  : ['Caller twice', 'Caller → worker', 'Worker twice']
+const endpoint = props.lifecycle ? 'thread-lifecycle' : 'run-vs-start'
+const last = props.lifecycle ? states.length - 1 : 4
 const choice = ref(-1)
 const trace = ref<Point[]>([])
 const cursor = ref(-1)
@@ -14,16 +20,25 @@ const running = ref(false)
 const playing = ref(false)
 const message = ref('')
 const version = ref<number>()
-const finished = computed(() => cursor.value === 4)
+const finished = computed(() => cursor.value === last)
 const point = computed(() => trace.value[cursor.value])
 const labels = ['new', 'run()', 'start()', 'task', 'join()']
-const descriptions = [
-  'The caller creates worker-1.',
-  'The caller executes the task directly.',
-  'The worker is still new just before start().',
-  'The JVM runs the same task on worker-1.',
-  'The caller returns from join().',
-]
+const descriptions = props.lifecycle
+  ? [
+      'The observer constructed the worker. Its task has not started.',
+      'The worker samples itself while executing its task.',
+      'The observer owns the monitor. The worker cannot enter synchronized yet.',
+      'The worker acquired and released the monitor. It now needs resume.countDown().',
+      'The second latch has a 10 s deadline. The observer opens it early.',
+      'The task returned. The observer confirmed that the worker is no longer alive.',
+    ]
+  : [
+      'The caller creates worker-1.',
+      'The caller executes the task directly.',
+      'The worker is still new just before start().',
+      'The JVM runs the same task on worker-1.',
+      'The caller returns from join().',
+    ]
 let timer: number | undefined
 let controller: AbortController | undefined
 function pause() {
@@ -37,6 +52,10 @@ function next() {
 function step() {
   pause()
   next()
+}
+function select(index: number) {
+  pause()
+  cursor.value = index
 }
 function reset() {
   trace.value = []
@@ -60,7 +79,7 @@ async function run() {
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)])
   const points: Point[] = []
   try {
-    for await (const event of streamRun('/api/experiments/run-vs-start', {}, signal)) {
+    for await (const event of streamRun('/api/experiments/' + endpoint, {}, signal)) {
       if (event.type === 'start') {
         version.value = event.java
         message.value = 'Collecting thread observations…'
@@ -68,13 +87,20 @@ async function run() {
       if (event.type === 'observation') points.push(event.point)
       if (event.type === 'failed' || event.type === 'cancelled') throw Error()
       if (event.type === 'verified') {
-        if (points.map((p) => p.step).join() !== 'created,task,beforeStart,task,joined')
+        if (props.lifecycle) {
+          if (
+            points.length !== states.length ||
+            points.some((p, i) => p.workerState !== states[i] || p.threadId !== points[0].threadId)
+          )
+            throw Error()
+        } else if (points.map((p) => p.step).join() !== 'created,task,beforeStart,task,joined') {
           throw Error()
+        }
         if (signal.aborted) return
         trace.value = points
         message.value = ''
         cursor.value = 0
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) cursor.value = 4
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) cursor.value = last
         else play()
         return
       }
@@ -117,21 +143,32 @@ onUnmounted(() => {
         </div>
       </fieldset>
     </div>
+    <LifecycleTrace
+      v-if="lifecycle && trace.length"
+      :states="trace.map((p) => p.workerState!)"
+      :cursor="cursor"
+      @select="select"
+    />
     <ThreadTrace
-      v-if="trace.length"
+      v-else-if="trace.length"
       :trace="trace"
       :labels="labels"
       :start-index="2"
       :cursor="cursor"
     />
+    <div v-else-if="lifecycle" class="trace-preview">
+      <code>new Thread</code><span>→</span><code>start()</code><span>→</span><code>join()</code>
+    </div>
     <div v-else class="trace-preview">
       <code>worker.run()</code><span>→</span><code>worker.start()</code><span>→</span
       ><code>worker.join()</code>
     </div>
     <div class="trace-readout" role="status">
       <template v-if="point">
-        <strong>{{ cursor + 1 }}/5 · {{ point.thread }} #{{ point.threadId }}</strong>
-        <span v-if="point.workerState"> · worker {{ point.workerState }}</span>
+        <strong
+          >{{ cursor + 1 }}/{{ trace.length }} · {{ point.thread }} #{{ point.threadId }}</strong
+        >
+        <span v-if="point.workerState"> · {{ point.workerState }}</span>
         <div>{{ descriptions[cursor] }}</div>
       </template>
       <template v-else>{{
@@ -156,17 +193,22 @@ onUnmounted(() => {
     <h2>
       {{
         choice === -1
-          ? 'Observed calls'
+          ? 'Observed result'
           : choice === 1
             ? 'Correct prediction'
             : 'Compare your prediction'
       }}
     </h2>
-    <div v-for="i in [1, 3]" :key="i">
-      <code
-        >{{ i === 1 ? 'run()' : 'start()' }} → {{ trace[i].thread }} #{{ trace[i].threadId }}</code
-      >
-    </div>
+    <p v-if="lifecycle">{{ trace[0].thread }} #{{ trace[0].threadId }} · Six JVM states observed</p>
+    <template v-else>
+      <div v-for="i in [1, 3]" :key="i">
+        <code
+          >{{ i === 1 ? 'run()' : 'start()' }} → {{ trace[i].thread }} #{{
+            trace[i].threadId
+          }}</code
+        >
+      </div>
+    </template>
     <p>{{ answer }}</p>
     <button class="complete" @click="reset">Reset prediction</button>
   </section>

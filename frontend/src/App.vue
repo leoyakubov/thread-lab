@@ -53,7 +53,7 @@ const index = computed(() =>
 const lesson = computed(() => lessons[index.value])
 const group = computed(() => published[lesson.value.level])
 const completed = computed(() => progress.count(lesson.value.level))
-const live = computed(() => lesson.value.slug === 'run-vs-start')
+const live = computed(() => ['run-vs-start', 'thread-lifecycle'].includes(lesson.value.slug))
 const resume = ref(lessons.findIndex((l) => l.slug === localStorage.getItem('last-lesson')))
 const done = computed(() => progress.completed.includes(lesson.value.slug))
 const tab = computed(() => tabs.find((t) => t.slug === route.params.tab)?.slug || '')
@@ -195,7 +195,12 @@ watch(
             </RouterLink>
           </div>
           <template v-if="!tab">
-            <RunDemo v-if="live" :prediction="lesson.prediction" :answer="lesson.answer" />
+            <RunDemo
+              v-if="live"
+              :lifecycle="lesson.slug === 'thread-lifecycle'"
+              :prediction="lesson.prediction"
+              :answer="lesson.answer"
+            />
             <Timeline v-else-if="index === 0" />
             <article class="prose" v-html="marked.parse(lesson.text)"></article>
             <div class="box" v-if="index > 0 && !live">
@@ -210,6 +215,19 @@ watch(
           <section class="prose" v-else-if="tab === 'code'">
             <h2>{{ lesson.source }}.java</h2>
             <pre><code v-html="source"></code></pre>
+            <p v-if="live">
+              <a
+                :href="
+                  repo +
+                  '/blob/main/backend/lab-experiments/src/main/java/dev/threadlab/experiments/' +
+                  lesson.source +
+                  '.java'
+                "
+                target="_blank"
+                rel="noopener"
+                >View full source on GitHub ↗</a
+              >
+            </p>
             <RouterLink :to="live ? path(index) : '/playground'">Run in Live Demo →</RouterLink>
             <h2>Predict the outcome</h2>
             <p>{{ lesson.prediction }}</p>
@@ -224,7 +242,7 @@ watch(
             <template v-if="live">
               <RouterLink :to="path(index)">Open Live Demo →</RouterLink>
               <p>From the repository root with JDK 25, run the source file directly.</p>
-              <pre><code>java backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java</code></pre>
+              <pre><code>java backend/lab-experiments/src/main/java/dev/threadlab/experiments/{{ lesson.source }}.java</code></pre>
             </template>
             <p v-else>
               <a :href="lab" target="_blank" rel="noopener">Local Java lab ↗</a> ·

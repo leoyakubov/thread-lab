@@ -12,6 +12,7 @@ const lessons = [...base, ...classic]
 test('Lesson routes are unique across levels', () => {
   assert.equal(base.length, 5)
   assert.equal(classic[0].slug, 'run-vs-start')
+  assert.equal(classic[1].slug, 'thread-lifecycle')
   assert.equal(new Set(lessons.map((l) => l.slug)).size, lessons.length)
 })
 
@@ -35,9 +36,12 @@ for (const lesson of lessons) {
     assert.ok(lesson.options[lesson.correct])
     assert.ok(lesson.options.length >= 2)
     assert.equal(new Set(lesson.options).size, lesson.options.length)
-    const module = { Execution: 'core', Workloads: 'workloads', RunVsStart: 'experiments' }[
-      lesson.source
-    ]
+    const module = {
+      Execution: 'core',
+      Workloads: 'workloads',
+      RunVsStart: 'experiments',
+      ThreadLifecycle: 'experiments',
+    }[lesson.source]
     const source = read(
       '../../backend/lab-' +
         module +

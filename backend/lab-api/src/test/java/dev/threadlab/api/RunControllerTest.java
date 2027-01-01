@@ -59,6 +59,23 @@ class RunControllerTest {
         assertTrue(lines.getLast().contains("verified"));
     }
 
+    @Test void streamsAllStatesOfOneThread() throws Exception {
+        var request = HttpRequest.newBuilder(runs.resolve("experiments/thread-lifecycle"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/event-stream"));
+        var lines = response.body().lines().filter(line -> line.startsWith("data:")).toList();
+        assertEquals(8, lines.size());
+        assertTrue(lines.getFirst().contains("\"start\""));
+        var states = java.util.List.of("NEW", "RUNNABLE", "BLOCKED", "WAITING", "TIMED_WAITING", "TERMINATED");
+        for (int i = 0; i < states.size(); i++) {
+            assertTrue(lines.get(i + 1).contains("\"workerState\":\"" + states.get(i) + "\""));
+        }
+        assertTrue(lines.getLast().contains("\"verified\""));
+    }
+
     @Test void enforcesLimits() throws Exception {
         for (var bad : java.util.List.of(request(25, 1, 100), request(1, 0, 100), request(1, 2, 501))) {
             assertEquals(400, client.send(bad, HttpResponse.BodyHandlers.discarding()).statusCode());

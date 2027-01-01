@@ -1,5 +1,6 @@
 import fundamentals from '../../content/levels/00-execution-fundamentals/level.json'
 import classic from '../../content/levels/01-classic-threads/level.json'
+import lifecycle from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/ThreadLifecycle.java?raw'
 import runVsStart from '../../backend/lab-experiments/src/main/java/dev/threadlab/experiments/RunVsStart.java?raw'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -18,6 +19,7 @@ const sources: Record<string, string> = {
   Execution: execution,
   Workloads: workloads,
   RunVsStart: runVsStart,
+  ThreadLifecycle: lifecycle,
 }
 const manifests = [
   { ...fundamentals, folder: '00-execution-fundamentals' },

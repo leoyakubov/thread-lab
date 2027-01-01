@@ -16,6 +16,22 @@
       "why": "A direct call runs the target on the caller without starting the platform thread. The Thread instance can be started once. A second start throws IllegalThreadStateException, even after termination.",
       "interview": "Does worker.start() guarantee the worker runs before the caller’s next statement?",
       "response": "No. The scheduler can run either thread next. Actions before start() happen-before the started thread’s actions. After a successful untimed join(), the caller can see the completed worker’s actions. Neither guarantee assigns a CPU core or a time slice."
+    },
+    {
+      "slug": "thread-lifecycle",
+      "title": "Thread Lifecycle",
+      "minutes": 10,
+      "intro": "Follow one platform thread through all six JVM states. Find out why it stops, what wakes it up and when its work is over.",
+      "source": "ThreadLifecycle", "method": "observe",
+      "prediction": "The worker tries to enter a synchronized block held by another thread. Which state will you see?",
+      "answer": "The worker was BLOCKED on a monitor. It later waited on two latches, first without a deadline and then with one. Select any snapshot to inspect it again.",
+      "practice": "Run the demo and pause on BLOCKED. Identify the monitor owner. Step forward twice and compare the two waits. Locally, remove finish.countDown() immediately before worker.join(3000) and reduce the timed await from 10 seconds to 1. Predict how long the run will take. Restore the original code afterward.",
+      "question": "A thread dump shows WAITING in CountDownLatch.await(). What should you investigate first?",
+      "options": ["Which synchronized block it cannot enter", "Which task should count down the latch", "Whether the thread has already terminated"],
+      "correct": 1,
+      "why": "An untimed latch wait needs the count to reach zero or the wait to be interrupted. Contention for a synchronized monitor would appear as BLOCKED.",
+      "interview": "Does a RUNNABLE thread in a dump prove that it is consuming CPU?",
+      "response": "No. The JVM can classify a thread as RUNNABLE while it is waiting for CPU time or other operating system resources. Compare per-thread CPU samples with stack traces over time before identifying a hot loop."
     }
   ]
 }
