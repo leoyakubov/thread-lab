@@ -10,6 +10,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 final class RunLimits extends OncePerRequestFilter {
+    private final java.util.concurrent.Semaphore uploads = new java.util.concurrent.Semaphore(2);
     private final ArrayDeque<Long> recent = new ArrayDeque<>();
 
     // One shared budget per JVM bounds work without relying on forwarded client IPs.
@@ -27,13 +28,22 @@ final class RunLimits extends OncePerRequestFilter {
                                     FilterChain chain) throws IOException, ServletException {
         if (request.getMethod().equals("POST")) {
             long size = request.getContentLengthLong();
-            if (size < 0 || size > 1024) {
+            boolean upload = request.getRequestURI().equals("/api/runs/images");
+            if (size < 0 || size > (upload ? 4160 * 1024 : 1024)) {
                 response.setStatus(size < 0 ? 411 : 413);
                 return;
             }
-            if (!admit(System.nanoTime())) {
+            if (!admit(System.nanoTime()) || (upload && !uploads.tryAcquire())) {
                 response.setHeader("Retry-After", "60");
                 response.setStatus(429);
+                return;
+            }
+            if (upload) {
+                try {
+                    chain.doFilter(request, response);
+                } finally {
+                    uploads.release();
+                }
                 return;
             }
         }

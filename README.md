@@ -2,9 +2,15 @@
 
 [Open ThreadLab](https://thread-lab.pages.dev/) · [Run the live demo](https://thread-lab.pages.dev/#/playground) · [API status](https://thread-lab-api.onrender.com/api/status)
 
-ThreadLab uses a batch media pipeline to explore how Java applications behave under load. Run the same work with different execution strategies, check the results, and explain the trade-offs using measurements. Each lab also provides material for senior Java backend interviews.
+ThreadLab is an interactive Java concurrency course built around one practical problem. How can a batch media processor finish sooner while producing the same result for every file? [The Project](https://thread-lab.pages.dev/#/project) traces a request through Vue, Spring Boot and the Java runner, compares execution strategies and connects each level to the evolving application.
 
-**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with the [execution fundamentals guide](https://thread-lab.pages.dev/#/level/0/theory) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API and CLI run the same Java experiments. The monitoring dashboard, virtual thread experiments and media pipeline are planned.
+## Motivation
+
+More workers can overlap blocking waits, compete for CPU time or spend their time waiting for a lock. ThreadLab lets you change one variable and inspect the result. First verify every input, then compare the time spent running sequentially and with a fixed pool. Use the lesson experiments to explain the behavior you observe.
+
+Images make these trade-offs concrete. Uploading bytes uses the network, hashing them uses CPU time and a simulated delay lets you vary blocking independently. The browser displays worker timelines and the backend verifies every SHA-256 result. Timings describe this run on a shared JVM. Repeat the experiment before drawing performance conclusions.
+
+**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with the [execution fundamentals guide](https://thread-lab.pages.dev/#/level/0/theory) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API and CLI run the same Java experiments. The [Playground](https://thread-lab.pages.dev/#/playground) accepts generated data and JPG/PNG batches. Image transformations, persistent storage, the monitoring dashboard and virtual thread experiments are planned.
 
 [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
@@ -37,21 +43,37 @@ java -jar backend/lab-api/target/thread-lab-api.jar
 
 Open **Playground** and choose **Run Java**. Try eight tasks, four workers and a 100 ms wait. Compare the estimated 800 ms and 200 ms waits with the measured durations. Open **Task details** for worker names, timestamps and the first digest. The timeline aligns both strategies at zero even though they run one after the other. Each bar includes the simulated wait. JVM timings exclude browser/network time and include instrumentation overhead.
 
-Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. The Playground sends numeric parameters and uses seed 42. Lessons 1.1–1.12 and 2.1–2.9 send an empty JSON object. All demos invoke prebuilt Java methods. No Java source is submitted.
+Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. Generated Data sends numeric parameters and uses seed 42. Upload Files sends one multipart request per run. Lessons 1.1–1.12 and 2.1–2.9 send an empty JSON object. All demos invoke prebuilt Java methods. No Java source is submitted.
 
 | Request | Behavior |
 | --- | --- |
 | GET /api/status | JVM feature version and active run count |
 | POST /api/runs | JSON body such as `{"tasks":8,"workers":4,"waitMs":100}`. Returns an SSE stream over the POST response |
+| POST /api/runs/images?workers=4&waitMs=100 | Multipart body with repeated `files` fields. Same SSE protocol as generated data. |
 | POST /api/experiments/run-vs-start | Send `{}` as JSON. Receive the run ID, five thread observations and a terminal event over SSE |
 | POST /api/experiments/thread-lifecycle | Send `{}` as JSON. Receive one start event, six worker snapshots and a terminal event over SSE |
 | POST /api/experiments/sleep-and-join | Send `{}` as JSON. Receive one start event, six worker timing records and a terminal event over SSE |
 | POST /api/experiments/{slug} | Lessons 1.4–1.12 and 2.1–2.9 accept `{}` and stream a start event, ordered observations and a terminal event. Unknown slugs return 404. |
 | DELETE /api/runs/{id} | Request interruption using the UUID from the start event |
 
-**Server-Sent Events (SSE)** let the server send multiple events in one HTTP response. The Vue client reads the POST response with Fetch and decodes each JSON `data:` line, even across network chunks. Unlike a bidirectional WebSocket, this stream carries messages only from the JVM to the browser. Cancellation uses a separate DELETE request. All demos share the same concurrency, request and timeout limits.
+**Server-Sent Events (SSE)** let the server send multiple events in one HTTP response. The Vue client reads the POST response with Fetch and decodes each JSON `data:` line, even across network chunks. Unlike a bidirectional WebSocket, this stream carries messages only from the JVM to the browser. Cancellation uses a separate DELETE request. All demos share the same concurrency, rate and timeout limits.
 
-The Playground stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Playground verification compares all task IDs and SHA-256 digests. The API accepts 1–24 tasks, 1–8 workers and waits of 10–500 ms. Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Each JVM allows 30 POST requests per rolling minute. The API requires a known body length of at most 1 KiB. Streams time out after 30 seconds.
+The Playground stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Playground verification compares all task IDs and SHA-256 digests. The API accepts 1–24 generated tasks or 1–8 images, 1–8 workers and waits of 10–500 ms. Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Each JVM allows 30 POST requests per rolling minute. A known Content-Length is required. JSON bodies are limited to 1 KiB. The image endpoint allows 4,160 KiB including multipart framing. Streams time out after 30 seconds.
+
+### Try an image batch
+
+1. Open the standalone [Playground](https://thread-lab.pages.dev/#/playground) and switch from **Generated Data** to **Upload Files**. The embedded Level 0 labs keep generated inputs for repeatable exercises.
+2. Drop or select up to eight nonempty JPEG or PNG files, at most 1 MiB each and 4 MiB combined. Selection stays in your browser until **Run Java**. Use non-sensitive images. The original bytes can contain location or other metadata. The UI substitutes numbered names for local filenames.
+3. Set the worker count and simulated wait. **Run Java** uploads the batch once. The application checks container headers, dimensions and end markers without decoding pixels. These checks do not guarantee a fully decodable image. Invalid batches fail before measurement. Oversized requests return 413.
+4. Compare the two phase timings and inspect each digest. Each task waits, then hashes the original bytes. Neither upload nor input validation is timed. Both strategies use the same byte arrays. The final event includes `digests` in input order, regardless of completion order.
+5. Change one setting and rerun to send the selected files again. **Clear files** clears the selection. The application provides no download, file archive or persistent dataset. Run the local stack if the images should stay on your machine.
+
+With Spring Boot running locally, substitute paths to your own test files.
+
+```sh
+curl -N -F 'files=@first.jpg' -F 'files=@second.png' \
+  'http://127.0.0.1:8787/api/runs/images?workers=2&waitMs=100'
+```
 
 ### Java CLI
 
@@ -338,7 +360,7 @@ Store configuration, code revision, summary, metric samples and events relative 
 
 Use the same sequence for Levels 0–2 and every new level. Begin with a level guide, teach through individual lessons and finish with a self-assessment.
 
-1. Add `theory.md` alongside `level.json` in the level directory. Introduce a concrete problem, define terms, trace a Java example, explain JVM mechanics and guarantees, and cover pitfalls, alternatives and interview questions. Include primary references. Use second-level headings for the chapter menu.
+1. Add `theory.md` alongside `level.json` in the level directory. Introduce a concrete problem, define terms, trace a Java example, explain JVM mechanics and guarantees, and cover pitfalls, alternatives and interview questions. Include primary references and a **How This Applies to Our Project** section that connects the concept to a specific task, a correctness condition and a reproducible experiment. Use second-level headings for the chapter menu.
 2. Insert one `<!-- model -->` marker at the relevant point in the guide. Implement that level’s interactive diagram in `frontend/src/ConceptModel.vue`. Let readers vary an assumption or advance a scenario, then explain the resulting state. Label simulations separately from observed JVM events.
 3. Register the manifest in `frontend/src/course.ts`, remove the matching planned placeholder and include the level in `frontend/tests/course.test.mjs`. Keep existing lesson slugs stable. Each lesson uses the six tabs below.
 4. Add `assessment.json` with at least five distinct scenarios. Each entry supplies a question, options, a zero-based correct index, an explanation in `why` and a same-level lesson slug in `review`. Check that retries reset answers and leave completion intact.
@@ -381,7 +403,9 @@ Extract marked snippets from compiled project sources at build time using concep
 
 ## Media pipeline
 
-Start with uploaded JPG/PNG batches and generated binary files. Reuse datasets across runs.
+**Live today.** Generated buffers or uploaded JPG/PNG files → input checks → simulated wait and SHA-256 per task → verified timing report. The [interactive pipeline](https://thread-lab.pages.dev/#/project) marks the stages still in development.
+
+**Target design.** Reuse datasets across runs and add the remaining transformations and storage stages.
 
 ```text
 Batch → read → metadata → resize / thumbnail → SHA-256 → write → task summary
@@ -619,6 +643,8 @@ The first local live demo is available. The public demo connects Cloudflare Page
 5. [x] **Local live demo.** Add a Spring Boot adapter, REST controls, cancellation, SSE updates, task timelines and bounded inputs.
 6. [x] **First public release.** Deploy the frontend and API with request and resource limits.
    - [x] Automate frontend checks and Pages uploads.
+   - [x] Publish The Project, the interactive architecture and pipeline, and project applications for Levels 0–2.
+   - [x] Compare uploaded JPEG and PNG batches with the same sequential and pool runner as generated inputs.
    - [ ] Add persistence when history requires it.
 7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
    - [x] Add multi-level navigation, per-level progress, the experiments module, shared event streaming and Lesson 1.1.
@@ -639,7 +665,7 @@ The first local live demo is available. The public demo connects Cloudflare Page
 3. [ ] **CPU vs I/O.** Expand the CLI to three workload profiles, detailed metrics, correctness tests and scaling charts.
 4. [ ] **Fork/Join.** Compare recursive CPU work with the fixed pool and parallel streams.
 5. [ ] **Asynchronous pipeline.** CompletableFuture, dedicated executors, synchronous processing, background jobs, timeouts, progress, errors and cancellation.
-6. [ ] **Virtual threads and web integration.** Complete the 3 × 3 matrix. Extend the Spring Boot and Vue demo with JPG/PNG, ECharts, SSE, source views, predictions, comparisons, Overview and three collection modes.
+6. [ ] **Virtual threads and web integration.** Complete the 3 × 3 matrix. Extend the existing image upload and SSE demo with image transformations, ECharts, additional comparisons, Overview and three collection modes.
 7. [ ] **Structured concurrency.** Compare task lifetimes, failure propagation and context sharing.
 8. [ ] **Load control.** Bounded queues, backpressure, rate limiting, Experiment Builder and Broken Playground. Add synchronized charts, source navigation, PostgreSQL history, replay after restart and Redis cache experiments.
 9. [ ] **JVM analysis.** Add profiling exercises, profiling lessons in the Learning Path and the Evolution comparison view. Keep all earlier strategies runnable.

@@ -15,6 +15,7 @@ const router = createRouter({
       component: App,
     },
     { path: '/learn/:slug/:tab?', component: App },
+    { path: '/project', component: App },
     { path: '/playground', component: App },
     {
       path: '/:pathMatch(.*)*',

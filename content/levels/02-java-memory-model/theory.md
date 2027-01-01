@@ -68,6 +68,12 @@ For replaceable state, build the complete object, assign it to a volatile refere
 
 In double-checked locking, the inner synchronized check prevents duplicate creation. An unlocked fast path needs safe publication too. A volatile instance reference supplies it for ordinary mutable constructor state. For a static singleton, a nested holder class often makes the argument simpler.
 
+## How This Applies to Our Project
+
+The upload handler prepares the image bytes before submitting a task. Submission to the executor publishes those earlier actions to the worker. The worker computes a digest. A successful Future.get makes its result available to the coordinator, which compares results in input order even when workers finish out of order.
+
+The byte array itself is mutable. The lab leaves it untouched across both runs. If a resize stage edited it in place, the second strategy could hash a different input. Use a separate output buffer. Compare the [snapshot lesson](#/learn/safe-publication/demo) with the [worker pool](#/learn/worker-pool/demo) and trace where a job becomes visible. A volatile progress counter alone would still lose concurrent increments.
+
 ## Interview questions
 
 **Can a passing stress test prove visibility?** A test samples executions. Draw the ordering path and identify competing writes. A legal but rare failure can be absent from a million trials.

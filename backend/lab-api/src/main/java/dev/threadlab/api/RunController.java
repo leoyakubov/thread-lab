@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -48,12 +49,25 @@ public class RunController {
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter start(@RequestBody Settings settings) {
         settings.validate();
+        return compareBatch(settings, Workloads.simulatedIo(settings.tasks(), settings.waitMs(), 42));
+    }
+
+    @PostMapping(value = "/runs/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter images(@RequestParam("files") List<MultipartFile> files,
+                             @RequestParam("workers") int workers, @RequestParam("waitMs") int waitMs) {
+        var settings = new Settings(files.size(), workers, waitMs);
+        settings.validate();
+        return compareBatch(settings, ImageBatch.tasks(files, waitMs));
+    }
+
+    private SseEmitter compareBatch(Settings settings, List<Callable<Result>> tasks) {
         return stream(events -> {
-            var tasks = Workloads.simulatedIo(settings.tasks(), settings.waitMs(), 42);
             var baseline = measure("sequential", tasks, settings, events);
             var pool = measure("pool", tasks, settings, events);
             if (!baseline.equals(pool)) throw new IllegalStateException("Digest mismatch");
-            events.add(Map.of("type", "verified", "count", pool.size(), "digest", pool.getFirst().digest()));
+            events.add(Map.of("type", "verified", "count", pool.size(), "digest", pool.getFirst().digest(),
+                    "digests", pool.stream().map(Result::digest).toList()));
         });
     }
 

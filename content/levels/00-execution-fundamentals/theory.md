@@ -48,6 +48,12 @@ For CPU-heavy work start near the CPU capacity available to the process. For blo
 
 If one quarter of a batch must remain serial, four perfectly utilized workers need at least 0.25 + 0.75 / 4 = 0.4375 of the original time under that model. Even ideal speedup is only about 2.29×. Scheduling, contention and startup add costs. Compare identical inputs, check the results, warm up the JVM and repeat before attributing a difference to the worker count.
 
+## How This Applies to Our Project
+
+Start with four uploaded images and one worker in the [Playground](#/playground). Each file is one task. Compare the sequential and pool totals. A one-worker pool can add setup cost even though it cannot overlap tasks.
+
+Set four workers and increase the wait from 10 to 300 ms. Look for bars on different rows covering the same interval. The delay models a blocking operation. The real upload and header checks have already finished when the timer starts. The digest calculation consumes CPU time. Explain which part of the elapsed time you expect to overlap.
+
 ## Interview questions
 
 **Can one core benefit from two workers?** Yes, when one worker can use time the other spends blocked. Two fully busy computations still compete for that core.

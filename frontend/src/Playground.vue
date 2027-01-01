@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onUnmounted, watch } from 'vue'
-import { Play, Square, CircleCheck, Activity } from '@lucide/vue'
+import { Upload, X, Play, Square, CircleCheck, Activity } from '@lucide/vue'
 import { lab } from './course'
-import { checkJvm, origin, streamRun, BusyError } from './api'
+import { checkJvm, origin, streamRun, BusyError, InvalidBatchError } from './api'
 
 defineProps<{ embedded?: boolean }>()
 type Phase = 'sequential' | 'pool'
@@ -13,7 +13,13 @@ interface Task {
   startMs: number
   endMs: number
 }
-const tasks = ref(8),
+const generated = ref(8),
+  upload = ref(false),
+  files = ref<File[]>([]),
+  selectionError = ref(''),
+  dragging = ref(false),
+  digests = ref<string[]>([]),
+  tasks = computed(() => (upload.value ? files.value.length : generated.value)),
   workers = ref(4),
   delay = ref(100)
 const running = ref(false),
@@ -37,15 +43,43 @@ checkJvm()
   .catch(() => {})
   .finally(() => (connecting.value = false))
 function reset() {
+  digests.value = []
   log.value = []
   times.value = {}
   message.value = ''
   digest.value = ''
 }
-watch([tasks, workers, delay], reset)
+watch([files, upload, generated, workers, delay], reset)
+const mib = 1024 * 1024
+const bytes = computed(() => files.value.reduce((n, f) => n + f.size, 0))
+function addFiles(list: FileList | null) {
+  dragging.value = false
+  if (!list || running.value || !upload.value) return
+  const next = [...files.value, ...list]
+  if (next.length > 8) selectionError.value = 'Choose up to eight images.'
+  else if (next.some((f) => !f.size || f.size > mib))
+    selectionError.value = 'Each file must be nonempty and at most 1 MiB.'
+  else if (next.reduce((n, f) => n + f.size, 0) > 4 * mib)
+    selectionError.value = 'The batch exceeds 4 MiB.'
+  else if (next.some((f) => !/[.](jpe?g|png)$/i.test(f.name)))
+    selectionError.value = 'Choose JPG or PNG files.'
+  else {
+    files.value = next
+    selectionError.value = ''
+  }
+}
+function choose(event: Event) {
+  const picker = event.target as HTMLInputElement
+  addFiles(picker.files)
+  picker.value = ''
+}
+function remove(index?: number) {
+  files.value = files.value.filter((_, i) => index !== undefined && index !== i)
+  selectionError.value = ''
+}
 
 async function run() {
-  if (running.value) return
+  if (running.value || !tasks.value) return
   reset()
   running.value = true
   message.value = 'Connecting to the JVM… The first run may take a minute.'
@@ -53,7 +87,16 @@ async function run() {
   const timeout = setTimeout(() => controller?.abort(), 120000)
   try {
     const settings = { tasks: tasks.value, workers: workers.value, waitMs: delay.value }
-    for await (const event of streamRun('/api/runs', settings, controller.signal)) {
+    let path = '/api/runs'
+    let body: object = settings
+    if (upload.value) {
+      const data = new FormData()
+      files.value.forEach((file, i) => data.append('files', file, 'image-' + i))
+      path += '/images?workers=' + workers.value + '&waitMs=' + delay.value
+      body = data
+      message.value = 'Sending images to Java… The first run may take a minute.'
+    }
+    for await (const event of streamRun(path, body, controller.signal)) {
       switch (event.type) {
         case 'start':
           id.value = event.id
@@ -70,6 +113,7 @@ async function run() {
           break
         case 'verified':
           digest.value = event.digest
+          digests.value = event.digests ?? []
           message.value = event.count + ' matching IDs and digests'
           return
         case 'cancelled':
@@ -81,6 +125,14 @@ async function run() {
       }
     }
   } catch (error) {
+    if (controller.signal.reason === 'cancel') {
+      message.value = 'Request cancelled.'
+      return
+    }
+    if (error instanceof InvalidBatchError) {
+      message.value = 'Java rejected this batch. Check image contents and size limits.'
+      return
+    }
     if (error instanceof BusyError) {
       message.value = 'The demo is busy or has reached its request limit. Try again in a minute.'
       return
@@ -94,7 +146,10 @@ async function run() {
   }
 }
 async function cancel() {
-  if (!id.value) return
+  if (!id.value) {
+    controller?.abort('cancel')
+    return
+  }
   try {
     const res = await fetch(origin + '/api/runs/' + id.value, { method: 'DELETE', keepalive: true })
     if (!res.ok) throw Error()
@@ -122,10 +177,59 @@ onUnmounted(() => {
       computes a SHA-256 digest.
     </p>
     <div class="box">
+      <fieldset v-if="!embedded" :disabled="running" class="inputs">
+        <legend class="sr-only">Batch source</legend>
+        <div class="modes">
+          <button :aria-pressed="!upload" @click="upload = false">Generated Data</button
+          ><button :aria-pressed="upload" @click="upload = true">Upload Files</button>
+        </div>
+        <template v-if="upload">
+          <label
+            class="drop"
+            :class="{ dragging }"
+            @dragover.prevent="dragging = !running"
+            @dragleave="dragging = false"
+            @drop.prevent="addFiles($event.dataTransfer?.files ?? null)"
+          >
+            <Upload :size="24" /><strong>Drop JPG or PNG files here, or browse</strong>
+            <span>Up to 8 files · 1 MiB each · 4 MiB total</span>
+            <input
+              type="file"
+              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+              multiple
+              class="sr-only"
+              @change="choose"
+            />
+          </label>
+          <p v-if="selectionError" role="alert">{{ selectionError }} No files added.</p>
+          <p class="privacy">
+            Run Java sends the original bytes, including any embedded metadata, to the public API.
+            Use non-sensitive images. The app keeps no file archive. Transfer and validation are
+            outside the timings.
+          </p>
+          <div v-for="(file, i) in files" :key="i" class="file-row">
+            <span>{{ i + 1 }}. {{ file.name }}</span
+            ><small>{{ Math.ceil(file.size / 1024) }} KiB</small>
+            <button :aria-label="'Remove ' + file.name" @click="remove(i)"><X :size="16" /></button>
+            <code v-if="digests[i]">{{ digests[i] }}</code>
+          </div>
+          <div v-if="files.length" class="flex justify-between text-sm">
+            <span
+              >{{
+                bytes < mib ? Math.ceil(bytes / 1024) + ' KiB' : (bytes / mib).toFixed(2) + ' MiB'
+              }}
+              / 4 MiB</span
+            ><button @click="remove()">Clear files</button>
+          </div>
+        </template>
+      </fieldset>
       <fieldset :disabled="running" class="sliders">
-        <label
+        <span v-if="upload"
+          >Files / tasks <b>{{ tasks }}</b></span
+        >
+        <label v-else
           >Tasks <b>{{ tasks }}</b
-          ><input type="range" min="1" max="24" v-model.number="tasks"
+          ><input type="range" min="1" max="24" v-model.number="generated"
         /></label>
         <label
           >Workers <b>{{ workers }}</b
@@ -137,15 +241,13 @@ onUnmounted(() => {
         /></label>
       </fieldset>
       <div class="run-row">
-        <button v-if="!running" class="primary" @click="run">
+        <button v-if="!running" :disabled="!tasks" class="primary" @click="run">
           <Play :size="16" fill="currentColor" />{{ digest ? 'Run again' : 'Run Java' }}
         </button>
-        <button v-else class="secondary" :disabled="!id" @click="cancel">
-          <Square :size="14" />Cancel
-        </button>
+        <button v-else class="secondary" @click="cancel"><Square :size="14" />Cancel</button>
         <span role="status" class="flex items-center gap-2"
           ><CircleCheck v-if="digest" :size="18" color="#16b398" />{{
-            message || 'Seed 42 · 1 KB per task'
+            message || (upload ? 'One task per image · SHA-256' : 'Seed 42 · 1 KB per task')
           }}</span
         >
         <span v-if="running" class="ml-auto">{{ log.length }} / {{ 2 * tasks }} tasks</span>
@@ -202,7 +304,7 @@ onUnmounted(() => {
           </thead>
           <tbody>
             <tr v-for="t in log" :key="t.phase + t.task">
-              <td>{{ t.task }}</td>
+              <td>{{ upload ? files[t.task]?.name : t.task }}</td>
               <td>{{ t.thread }}</td>
               <td>{{ t.startMs.toFixed(2) }}</td>
               <td>{{ t.endMs.toFixed(2) }}</td>
@@ -224,11 +326,90 @@ onUnmounted(() => {
       <pre v-if="!origin && !java && !connecting">
 java -jar backend/lab-api/target/thread-lab-api.jar</pre
       >
-      <p>Repeat this batch with the CLI</p>
-      <pre>
+      <p v-if="upload">
+        Each task hashes the original image bytes after the simulated wait. The two phases share one
+        batch. A matching digest confirms they processed identical content. No resizing or thumbnail
+        generation runs yet.
+      </p>
+      <template v-else
+        ><p>Repeat this batch with the CLI</p>
+        <pre>
 java -jar backend/lab-runner/target/thread-lab.jar {{ tasks }} {{ workers }} {{ delay }}</pre
+        >
+        <a :href="lab" target="_blank" rel="noopener">Open the Java lab ↗</a></template
       >
-      <a :href="lab" target="_blank" rel="noopener">Open the Java lab ↗</a>
     </div>
   </div>
 </template>
+<style scoped>
+.inputs {
+  min-width: 0;
+  margin-bottom: 22px;
+}
+.modes {
+  display: flex;
+  gap: 3px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 10px;
+  width: fit-content;
+  max-width: 100%;
+}
+.modes button {
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 7px;
+}
+.modes [aria-pressed='true'] {
+  background: var(--brand);
+  color: var(--paper);
+}
+.drop {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  border: 1px dashed var(--brand);
+  border-radius: 12px;
+  padding: 24px 12px;
+  color: var(--brand);
+  margin: 18px 0 10px;
+  cursor: pointer;
+  font-size: 14px;
+  gap: 6px;
+}
+.drop:focus-within,
+.drop:hover,
+.dragging {
+  background: var(--tint);
+}
+.drop span,
+.privacy {
+  font-size: 13px;
+  color: var(--muted);
+}
+[role='alert'] {
+  color: var(--brand);
+  font-weight: 600;
+}
+.file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.file-row code {
+  grid-column: 1/-1;
+  font-size: 12px;
+  color: var(--brand);
+}
+.file-row button {
+  padding: 6px;
+}
+</style>

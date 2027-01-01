@@ -77,6 +77,7 @@ for (const level of [base, classic, memory]) {
     const directory = level[0].content
     const theory = read(directory + 'theory.md')
     assert.equal(theory.split('<!-- model -->').length, 2)
+    assert.match(theory, /^## How This Applies to Our Project$/m)
     assert.match(theory, /^## Interview questions$/m)
     assert.match(theory, /^```java$/m)
     const questions = JSON.parse(read(directory + 'assessment.json'))

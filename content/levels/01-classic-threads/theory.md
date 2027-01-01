@@ -58,6 +58,12 @@ A long critical section creates contention. Take a job under the lock and run it
 
 A thread per task also leaves admission, failure reporting and termination to the caller. A bounded pool limits active workers and can reject excess work. Reuse creates new responsibilities, including clearing task-specific state and deciding how to handle a failed job. The Level 2 pool makes these decisions explicit before Level 3 introduces JDK executors.
 
+## How This Applies to Our Project
+
+Follow [one thread per task](#/learn/thread-per-task/demo) with four generated buffers. Each worker owns a separate stack and reads its own input. Joining the workers lets the caller inspect their results. With hundreds of files, creating one platform thread per input also creates hundreds of execution contexts.
+
+In the [two-slot queue](#/learn/producer-consumer/demo), imagine each item as the index of an image. The producer must wait when both slots are full. A consumer should remove a job under the monitor and compute its digest outside the lock. Otherwise one long calculation prevents another worker from taking a file. Compare that approach with the fixed pool in the [Playground](#/playground).
+
 ## Interview questions
 
 **Can join cause a deadlock?** Yes. A parent can wait for a child while holding a separate lock the child needs to finish. Release that lock before joining.

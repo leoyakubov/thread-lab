@@ -19,16 +19,19 @@ export function checkJvm(): Promise<number> {
   return pending
 }
 
+export class InvalidBatchError extends Error {}
 export class BusyError extends Error {}
 
 // Spring emits a single JSON data line per SSE event. Chunks may split a line anywhere.
 export async function* streamRun(path: string, body: object, signal: AbortSignal) {
   const response = await fetch(origin + path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+    body: body instanceof FormData ? body : JSON.stringify(body),
     signal,
   })
+  if (body instanceof FormData && [400, 413, 415].includes(response.status))
+    throw new InvalidBatchError()
   if (response.status === 429) throw new BusyError()
   if (
     !response.ok ||

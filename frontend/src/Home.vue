@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, Play, CircleCheck, ChevronRight, Clock3 } from '@lucide/vue'
-import { lessons, published, useProgress } from './course'
+import Pipeline from './Pipeline.vue'
+import { lessons, published, useProgress, repo } from './course'
 defineProps<{ resume: number }>()
 const progress = useProgress()
 </script>
@@ -11,8 +12,8 @@ const progress = useProgress()
       <div class="kicker">Interactive Java lab</div>
       <h1>Java concurrency,<br /><em>thread by thread.</em></h1>
       <p>
-        Follow a task through the JVM, explore how threads share work, and run real Java experiments
-        in your browser.
+        Run the same batch of images sequentially and on a thread pool. See where Java spends time
+        and check that every file produces the same result.
       </p>
       <div class="flex flex-wrap gap-3">
         <RouterLink
@@ -20,7 +21,9 @@ const progress = useProgress()
           class="primary"
           >{{ resume < 0 ? 'Start learning' : 'Continue learning' }} <ArrowRight :size="17"
         /></RouterLink>
-        <RouterLink to="/playground" class="secondary"><Play :size="15" />Live demo</RouterLink>
+        <RouterLink to="/playground" class="secondary"
+          ><Play :size="15" />Try Playground</RouterLink
+        >
       </div>
     </div>
     <svg
@@ -129,6 +132,36 @@ const progress = useProgress()
       </g>
     </svg>
   </section>
+  <section class="prose">
+    <div class="kicker">About the project</div>
+    <h2>Why can adding threads slow a program down?</h2>
+    <p>
+      ThreadLab is a Java concurrency course built around a batch media processor. A worker waiting
+      for a file leaves time for another task. A worker computing an image fingerprint competes for
+      CPU time. Adding more workers can hide a wait or create a queue.
+    </p>
+    <p>
+      Our goal is to see where that trade-off changes. Predict what will happen, change one setting
+      and use the JVM timeline to explain the result. Check correctness first. A fast run that loses
+      a file is a failed run.
+    </p>
+    <h2>Why image processing?</h2>
+    <p>
+      One photo can involve network transfer, CPU work and storage. Explore the stages below. Today
+      you can upload JPG or PNG images and compare SHA-256 results. Dashed stages show future work.
+    </p>
+    <Pipeline />
+    <div class="guide-links">
+      <RouterLink to="/project">The Project · architecture and evolution →</RouterLink
+      ><a :href="repo + '#roadmap'">Roadmap ↗</a>
+    </div>
+    <h2>Learn by experimenting</h2>
+    <p>
+      Start each level with an interactive model. Then inspect the Java code, run the demo and test
+      your explanation. Follow the same batch from a single thread to shared queues and safe
+      publication.
+    </p>
+  </section>
   <section v-for="(level, i) in published" :key="level.title" class="course-block mb-8">
     <div class="flex items-center justify-between gap-4">
       <div>
@@ -151,5 +184,17 @@ const progress = useProgress()
         ><ChevronRight :size="18" />
       </RouterLink>
     </div>
+  </section>
+  <section class="prose">
+    <h2>Technology and contributions</h2>
+    <p>
+      Java 25 runs the experiments. Spring Boot streams events to a Vue 3 and TypeScript interface.
+      Maven and JUnit check the Java modules. Cloudflare Pages serves the site and Render hosts the
+      API.
+    </p>
+    <p>
+      To contribute, <a :href="repo + '#quick-start'">run ThreadLab locally</a> and share a
+      reproducible example, a lesson correction or a test on <a :href="repo">GitHub ↗</a>.
+    </p>
   </section>
 </template>

@@ -12,6 +12,14 @@ public final class Workloads {
 
     public record Result(int id, String digest) {}
 
+    public static Callable<Result> digestTask(int id, byte[] input, int waitMillis) {
+        return () -> {
+            Thread.sleep(waitMillis);
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(input);
+            return new Result(id, HexFormat.of().formatHex(digest));
+        };
+    }
+
     public static List<Callable<Result>> simulatedIo(int count, int waitMillis, long seed) {
         if (count < 1 || waitMillis < 0) {
             throw new IllegalArgumentException("Expected a positive count and a non-negative wait");
@@ -19,14 +27,9 @@ public final class Workloads {
         var random = new Random(seed);
         var tasks = new ArrayList<Callable<Result>>(count);
         for (int i = 0; i < count; i++) {
-            int id = i;
             byte[] input = new byte[1024];
             random.nextBytes(input);
-            tasks.add(() -> {
-                Thread.sleep(waitMillis);
-                byte[] digest = MessageDigest.getInstance("SHA-256").digest(input);
-                return new Result(id, HexFormat.of().formatHex(digest));
-            });
+            tasks.add(digestTask(i, input, waitMillis));
         }
         return List.copyOf(tasks);
     }

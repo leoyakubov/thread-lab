@@ -28,6 +28,7 @@ import ClassicDemo from './ClassicDemo.vue'
 import SleepAndJoinDemo from './SleepAndJoinDemo.vue'
 import RunDemo from './RunDemo.vue'
 import LevelGuide from './LevelGuide.vue'
+import Project from './Project.vue'
 import Home from './Home.vue'
 import Timeline from './Timeline.vue'
 import Playground from './Playground.vue'
@@ -47,6 +48,7 @@ const tabs = [
   { name: 'Interview', icon: MessagesSquare, slug: 'interview' },
 ]
 const home = computed(() => route.path === '/')
+const project = computed(() => route.path === '/project')
 const playground = computed(() => route.path === '/playground')
 const index = computed(() =>
   Math.max(
@@ -83,11 +85,13 @@ watch(
     document.title =
       (home.value
         ? 'Java Concurrency'
-        : playground.value
-          ? 'Playground'
-          : guide.value
-            ? group.value.title + ' · ' + route.params.section
-            : lesson.value.title) + ' · ThreadLab'
+        : project.value
+          ? 'The Project'
+          : playground.value
+            ? 'Playground'
+            : guide.value
+              ? group.value.title + ' · ' + route.params.section
+              : lesson.value.title) + ' · ThreadLab'
   },
   { immediate: true },
 )
@@ -96,12 +100,12 @@ watch(
 <template>
   <div
     class="shell"
-    :class="{ night: progress.dark, wide: home || playground }"
+    :class="{ night: progress.dark, wide: home || playground || project }"
     @keydown.esc="menu = false"
   >
     <header class="flex items-center">
       <button
-        v-if="!home && !playground"
+        v-if="!home && !playground && !project"
         class="hamburger"
         :aria-expanded="menu"
         aria-label="Course menu"
@@ -116,9 +120,10 @@ watch(
         <RouterLink class="home-link" to="/" :class="{ active: home }">Home</RouterLink>
         <RouterLink
           :to="resume < 0 ? '/level/0/theory' : path(resume)"
-          :class="{ active: !home && !playground }"
+          :class="{ active: !home && !playground && !project }"
           ><BookOpen :size="18" />Learn</RouterLink
         >
+        <RouterLink to="/project" :class="{ active: project }">The Project</RouterLink>
         <RouterLink to="/playground" :class="{ active: playground }"
           ><FlaskConical :size="18" />Playground</RouterLink
         >
@@ -131,7 +136,7 @@ watch(
       </button>
     </header>
     <button v-if="menu" class="scrim" aria-label="Close course menu" @click="menu = false"></button>
-    <aside v-if="!home && !playground" :class="{ open: menu }">
+    <aside v-if="!home && !playground && !project" :class="{ open: menu }">
       <div class="side-top">
         <h2>Learning path</h2>
         <div class="flex items-center justify-between">
@@ -187,6 +192,7 @@ watch(
     <main>
       <div class="page" :key="route.path">
         <Home v-if="home" :resume="resume" />
+        <Project v-else-if="project" />
         <Playground v-else-if="playground" />
         <LevelGuide
           v-else-if="guide"
@@ -409,6 +415,7 @@ java -cp backend/lab-experiments/target/classes:backend/lab-workloads/target/cla
         ><img src="/thread.svg" width="24" alt="" />ThreadLab</RouterLink
       >
       <RouterLink :to="resume < 0 ? '/level/0/theory' : path(resume)">Learn</RouterLink>
+      <RouterLink to="/project">The Project</RouterLink>
       <RouterLink to="/playground">Playground</RouterLink>
       <a :href="repo + '#roadmap'" target="_blank" rel="noopener">Roadmap</a>
       <a :href="repo" target="_blank" rel="noopener">GitHub ↗</a>
