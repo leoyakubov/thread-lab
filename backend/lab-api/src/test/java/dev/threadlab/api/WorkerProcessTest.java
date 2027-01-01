@@ -1,6 +1,7 @@
 package dev.threadlab.api;
 
 import java.time.Duration;
+import dev.threadlab.workloads.Workloads.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -19,7 +20,7 @@ class WorkerProcessTest {
             var processes = new ArrayList<Process>();
             var result = runner.run(WorkerProcess.lesson("run-vs-start"), processes::add, event -> {});
             assertEquals("verified", result.get("type"));
-            runner.run(WorkerProcess.batch(2, 2, 10, List.of()), processes::add, event -> {});
+            runner.run(WorkerProcess.batch(2, 2, new Plan(Profile.IO, 10, 0), 1, List.of()), processes::add, event -> {});
             assertEquals(2, processes.size());
             assertFalse(processes.stream().anyMatch(Process::isAlive));
             assertNotEquals(processes.getFirst().pid(), processes.getLast().pid());
@@ -32,7 +33,7 @@ class WorkerProcessTest {
             var runner = new WorkerProcess(cp, Duration.ofMillis(150));
             var process = new AtomicReference<Process>();
             assertThrows(TimeoutException.class, () -> runner.run(
-                    WorkerProcess.batch(24, 1, 500, List.of()), process::set, event -> {}));
+                    WorkerProcess.batch(24, 1, new Plan(Profile.IO, 500, 0), 1, List.of()), process::set, event -> {}));
             assertFalse(process.get().isAlive());
         }
     }
@@ -42,7 +43,7 @@ class WorkerProcessTest {
             var runner = new WorkerProcess(cp, Duration.ofSeconds(5));
             var process = new AtomicReference<Process>();
             assertThrows(InterruptedException.class, () ->
-                    runner.run(WorkerProcess.batch(24, 1, 500, List.of()), child -> {
+                    runner.run(WorkerProcess.batch(24, 1, new Plan(Profile.IO, 500, 0), 1, List.of()), child -> {
                         process.set(child);
                         Thread.currentThread().interrupt();
                     }, event -> {}));

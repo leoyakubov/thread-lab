@@ -41,6 +41,31 @@ const frameworks = [
     ><RouterLink to="/level/0/theory">Start with the theory →</RouterLink>
   </div>
   <section class="prose">
+    <h2>Workload Engine · live</h2>
+    <p>
+      Choose a question before starting. Does more parallelism hide a wait, speed up computation or
+      simply create overhead? The <RouterLink to="/playground">Experiment Builder</RouterLink> runs
+      all three profiles on generated inputs or your images.
+    </p>
+    <div class="box">
+      <p>
+        <strong>I/O-heavy.</strong> Simulate a blocking read, then hash the input. Try eight tasks
+        with a 100 ms wait. Compare one worker with four.
+      </p>
+      <p>
+        <strong>CPU-heavy.</strong> Remove the wait and add 100–1,000 rounds of hashing per task.
+        Increase the pool size while holding intensity fixed. Find where throughput stops improving.
+      </p>
+      <p>
+        <strong>Mixed.</strong> Split a total wait between input and output, with computation
+        between them. Keep intensity unchanged and vary the delay to see which stage dominates.
+      </p>
+    </div>
+    <p>
+      Save one generated configuration in this browser or reuse a recent setup. Compare the last
+      five verified runs in this view. Each task bar separates wait and compute intervals. These are
+      elapsed times. Measuring CPU utilization requires additional instrumentation.
+    </p>
     <h2>Processing pipeline</h2>
     <p>
       The current experiment computes a fingerprint of each original input. The delay stands in for
@@ -111,6 +136,55 @@ const frameworks = [
       <a :href="repo + '#level-10--java-concurrency-in-frameworks'"
         >See the experiments on GitHub ↗</a
       >
+    </details>
+    <h2>Engineering roadmap · planned</h2>
+    <p>
+      Keep each implementation runnable as the course grows. Connect every new approach to the same
+      verified batch so results can be compared.
+    </p>
+    <details>
+      <summary>Media pipeline and job controls</summary>
+      <p>
+        Download inputs, fetch metadata from a controllable local HTTP service, resize or compress
+        images, generate thumbnails, upload results and send a notification. Give each stage its own
+        queue and worker budget.
+      </p>
+      <p>
+        Compare a synchronous request with a background job. Add pause, resume, cancellation across
+        stages, retry, repeat, timeouts, idempotency and recovery after restart. Later, distribute
+        jobs through a broker.
+      </p>
+    </details>
+    <details>
+      <summary>Backpressure and rate limits</summary>
+      <p>
+        Try 50 downloads, eight CPU workers, 100 queue slots and 20 uploads. Limit metadata requests
+        to ten in flight and 100 per second. Compare semaphores, token and leaky buckets, fixed and
+        sliding windows. When queues fill, reject, block, run on the caller, slow producers or pause
+        admission.
+      </p>
+    </details>
+    <details>
+      <summary>Broken Playground</summary>
+      <p>
+        Start with a prediction, reproduce a controlled failure and inspect the evidence. Fix the
+        code and rerun the same workload. Explore deadlocks, races, starvation, thread and
+        connection pool exhaustion, slow services, runaway retries, leaks and partial failures.
+      </p>
+      <a :href="repo + '#broken-playground'">Full failure catalog →</a>
+    </details>
+    <details>
+      <summary>Benchmarks, monitoring and replay</summary>
+      <p>
+        Compare fixed pools, virtual threads, CompletableFuture, structured tasks and reactive I/O.
+        Sweep worker counts and find saturation. Report throughput, latency percentiles, CPU, heap,
+        GC, contention and queue depth. Separate detailed demo traces, periodic monitoring and
+        minimal benchmark runs.
+      </p>
+      <p>
+        Add saved presets, configuration differences, persistent reports, synchronized replay and an
+        interview summary with measured trade-offs.
+      </p>
     </details>
     <h2>What comes next?</h2>
     <p>

@@ -55,7 +55,7 @@ export const lessons = manifests.flatMap((level, levelIndex) =>
       .join('\n')
     return {
       ...lesson,
-      code: levelIndex === 2 ? source : excerpt,
+      code: levelIndex === 2 || lesson.source === 'Workloads' ? source : excerpt,
       probe: probes[lesson.source],
       probeCode:
         probes[lesson.source] === 'TeachingPool'

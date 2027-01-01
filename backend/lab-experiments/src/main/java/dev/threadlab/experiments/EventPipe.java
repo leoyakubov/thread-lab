@@ -24,6 +24,8 @@ public final class EventPipe {
                 out.writeInt(t.id());
                 out.writeUTF(t.thread());
                 out.writeDouble(t.startMs());
+                out.writeDouble(t.computeStartMs());
+                out.writeDouble(t.computeEndMs());
                 out.writeDouble(t.endMs());
             }
             case ClassicLabs.Step s -> {
@@ -73,7 +75,8 @@ public final class EventPipe {
             case "phase" -> Map.of("type", "phase", "phase", in.readUTF());
             case "timing" -> Map.of("type", "timing", "phase", in.readUTF(), "ms", in.readDouble());
             case "task" -> Map.of("type", "task", "phase", in.readUTF(), "task", in.readInt(),
-                    "thread", in.readUTF(), "startMs", in.readDouble(), "endMs", in.readDouble());
+                    "thread", in.readUTF(), "startMs", in.readDouble(), "computeStartMs", in.readDouble(),
+                    "computeEndMs", in.readDouble(), "endMs", in.readDouble());
             case "step" -> observation(new ClassicLabs.Step(in.readUTF(), in.readUTF(), in.readUTF(),
                     in.readUTF(), in.readDouble()));
             case "call" -> {

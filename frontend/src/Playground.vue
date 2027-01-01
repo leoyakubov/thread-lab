@@ -11,6 +11,8 @@ interface Task {
   phase: Phase
   thread: string
   startMs: number
+  computeStartMs: number
+  computeEndMs: number
   endMs: number
 }
 const generated = ref(8),
@@ -22,6 +24,106 @@ const generated = ref(8),
   tasks = computed(() => (upload.value ? files.value.length : generated.value)),
   workers = ref(4),
   delay = ref(100)
+const profiles = [
+  {
+    key: 'IO',
+    name: 'I/O-heavy',
+    detail: 'Wait → hash',
+    tip: 'Can workers overlap the waits? Try one worker, then four.',
+  },
+  {
+    key: 'CPU',
+    name: 'CPU-heavy',
+    detail: 'Hash → repeated computation',
+    tip: 'No artificial waits. Increase workers until setup and contention outweigh useful work.',
+  },
+  {
+    key: 'MIXED',
+    name: 'Mixed',
+    detail: 'Wait → compute → wait',
+    tip: 'Split one wait budget across input and output. Keep the intensity fixed and vary the delay.',
+  },
+] as const
+type Mode = (typeof profiles)[number]['key']
+const mode = ref<Mode>('IO')
+const size = ref(1)
+const strength = ref(5)
+const maxWait = computed(() => (mode.value === 'MIXED' ? 300 : 500))
+const wait = computed(() => (mode.value === 'CPU' ? 0 : Math.min(delay.value, maxWait.value)))
+const intensity = computed(() => (mode.value === 'IO' ? 0 : strength.value))
+const config = computed(() => ({
+  profile: mode.value,
+  tasks: tasks.value,
+  workers: workers.value,
+  waitMs: wait.value,
+  intensity: intensity.value,
+  sizeKiB: upload.value ? 1 : size.value,
+}))
+type Settings = typeof config.value
+type Report = { settings: Settings; sequential: number; pool: number; uploaded: boolean }
+const reports = ref<Report[]>([])
+const storageKey = 'threadlab.builder.v1'
+const saveMessage = ref('')
+function loadSaved(): Settings | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(storageKey) || 'null')
+    if (!s || !profiles.some((p) => p.key === s.profile)) return null
+    const inRange = (n: number, min: number, max: number) =>
+      Number.isInteger(n) && n >= min && n <= max
+    if (!inRange(s.tasks, 1, 24) || !inRange(s.workers, 1, 8) || !inRange(s.sizeKiB, 1, 128))
+      return null
+    if (
+      s.profile === 'CPU'
+        ? s.waitMs !== 0
+        : !inRange(s.waitMs, 10, s.profile === 'MIXED' ? 300 : 500) || s.waitMs % 10 !== 0
+    )
+      return null
+    if (s.profile === 'IO' ? s.intensity !== 0 : !inRange(s.intensity, 1, 10)) return null
+    return s
+  } catch {
+    return null
+  }
+}
+const saved = ref(loadSaved())
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(config.value))
+    saved.value = config.value
+    saveMessage.value = 'Saved in this browser.'
+  } catch {
+    saveMessage.value = 'Browser storage is unavailable.'
+  }
+}
+function apply(s: Settings) {
+  upload.value = false
+  mode.value = s.profile
+  workers.value = s.workers
+  generated.value = s.tasks
+  delay.value = s.waitMs || 100
+  strength.value = s.intensity || 5
+  size.value = s.sizeKiB
+  reset()
+  document.getElementById('builder')?.scrollIntoView({ block: 'start' })
+}
+function stageStyle(t: Task) {
+  const duration = t.endMs - t.startMs
+  if (!duration || mode.value === 'CPU' || t.computeStartMs === undefined)
+    return { background: '#61e5c2' }
+  const start = ((t.computeStartMs - t.startMs) * 100) / duration
+  const end = mode.value === 'IO' ? 100 : ((t.computeEndMs - t.startMs) * 100) / duration
+  return {
+    background:
+      'linear-gradient(to right,#637798 0% ' +
+      start +
+      '%, #61e5c2 ' +
+      start +
+      '% ' +
+      end +
+      '%, #efb661 ' +
+      end +
+      '% 100%)',
+  }
+}
 const running = ref(false),
   id = ref(''),
   message = ref(''),
@@ -33,7 +135,7 @@ const times = ref<Partial<Record<Phase, number>>>({})
 const phases = ['sequential', 'pool'] as const
 const waves = computed(() => Math.ceil(tasks.value / workers.value))
 const horizon = computed(() =>
-  Math.max(1, tasks.value * delay.value, ...log.value.map((t) => t.endMs)),
+  Math.max(1, tasks.value * wait.value, ...log.value.map((t) => t.endMs)),
 )
 const threads = computed(() => [...new Set(log.value.map((t) => t.thread))])
 let controller: AbortController | undefined
@@ -44,6 +146,7 @@ checkJvm()
   .catch(() => {})
   .finally(() => (connecting.value = false))
 function reset() {
+  saveMessage.value = ''
   workerPid.value = undefined
   digests.value = []
   log.value = []
@@ -51,7 +154,7 @@ function reset() {
   message.value = ''
   digest.value = ''
 }
-watch([files, upload, generated, workers, delay], reset)
+watch([files, upload, generated, workers, delay, mode, size, strength], reset)
 const mib = 1024 * 1024
 const bytes = computed(() => files.value.reduce((n, f) => n + f.size, 0))
 function addFiles(list: FileList | null) {
@@ -88,13 +191,21 @@ async function run() {
   controller = new AbortController()
   const timeout = setTimeout(() => controller?.abort(), 120000)
   try {
-    const settings = { tasks: tasks.value, workers: workers.value, waitMs: delay.value }
+    const settings = config.value
     let path = '/api/runs'
     let body: object = settings
     if (upload.value) {
       const data = new FormData()
       files.value.forEach((file, i) => data.append('files', file, 'image-' + i))
-      path += '/images?workers=' + workers.value + '&waitMs=' + delay.value
+      path +=
+        '/images?workers=' +
+        settings.workers +
+        '&waitMs=' +
+        settings.waitMs +
+        '&profile=' +
+        settings.profile +
+        '&intensity=' +
+        settings.intensity
       body = data
       message.value = 'Sending images to Java… The first run may take a minute.'
     }
@@ -117,6 +228,15 @@ async function run() {
         case 'verified':
           digest.value = event.digest
           digests.value = event.digests ?? []
+          if (times.value.sequential && times.value.pool) {
+            reports.value.unshift({
+              settings,
+              uploaded: upload.value,
+              sequential: times.value.sequential,
+              pool: times.value.pool,
+            })
+            reports.value.length = Math.min(5, reports.value.length)
+          }
           message.value = event.count + ' matching IDs and digests'
           return
         case 'cancelled':
@@ -176,12 +296,26 @@ onUnmounted(() => {
     </div>
     <h1 v-if="!embedded">Playground</h1>
     <p class="intro">
-      Run the same batch sequentially and on a fixed thread pool. Each Java task waits, then
-      computes a SHA-256 digest.
+      Run one batch sequentially and on a fixed thread pool. Compare elapsed time and throughput
+      after Java verifies both results.
     </p>
-    <div class="box">
+    <div class="box" id="builder">
       <fieldset v-if="!embedded" :disabled="running" class="inputs">
-        <legend class="sr-only">Batch source</legend>
+        <legend class="kicker">Experiment Builder</legend>
+        <div class="profiles">
+          <button
+            :aria-label="p.name"
+            v-for="p in profiles"
+            :key="p.key"
+            :aria-pressed="mode === p.key"
+            @click="mode = p.key"
+          >
+            <strong>{{ p.name }}</strong
+            ><span>{{ p.detail }}</span>
+          </button>
+        </div>
+        <p class="hint">{{ profiles.find((p) => p.key === mode)?.tip }}</p>
+
         <div class="modes">
           <button :aria-pressed="!upload" @click="upload = false">Generated Data</button
           ><button :aria-pressed="upload" @click="upload = true">Upload Files</button>
@@ -238,11 +372,43 @@ onUnmounted(() => {
           >Workers <b>{{ workers }}</b
           ><input type="range" min="1" max="8" v-model.number="workers"
         /></label>
-        <label
-          >Wait per task <b>{{ delay }} ms</b
-          ><input type="range" min="10" max="500" step="10" v-model.number="delay"
+        <label v-if="!embedded && !upload"
+          >Input size <b>{{ size }} KiB</b
+          ><input type="range" min="1" max="128" v-model.number="size"
+        /></label>
+        <label v-if="mode !== 'IO'"
+          >CPU intensity <b>{{ strength }} / 10</b
+          ><input type="range" min="1" max="10" v-model.number="strength"
+        /></label>
+        <label v-if="mode !== 'CPU'"
+          >Wait per task <b>{{ wait }} ms</b
+          ><input
+            type="range"
+            min="10"
+            :max="maxWait"
+            step="10"
+            :value="wait"
+            @input="delay = Number(($event.target as HTMLInputElement).value)"
         /></label>
       </fieldset>
+      <div v-if="!embedded" class="plan">
+        <strong
+          >{{ tasks }} tasks · {{ workers }} workers · {{ intensity * 100 }} extra rounds per
+          task</strong
+        >
+        <div v-if="intensity">
+          Each extra round hashes the preceding digest and a 4 KiB block. This controls work
+          independently of file size.
+        </div>
+        <div v-if="mode === 'MIXED'">
+          {{ wait / 2 }} ms input wait + compute + {{ wait / 2 }} ms output wait
+        </div>
+        <div v-if="!upload" class="actions">
+          <button :disabled="running" @click="save">Save setup</button>
+          <button v-if="saved" :disabled="running" @click="apply(saved)">Load saved setup</button>
+          <small aria-live="polite">{{ saveMessage }}</small>
+        </div>
+      </div>
       <div class="run-row">
         <button v-if="!running" :disabled="!tasks" class="primary" @click="run">
           <Play :size="16" fill="currentColor" />{{ digest ? 'Run again' : 'Run Java' }}
@@ -250,7 +416,8 @@ onUnmounted(() => {
         <button v-else class="secondary" @click="cancel"><Square :size="14" />Cancel</button>
         <span role="status" class="flex items-center gap-2"
           ><CircleCheck v-if="digest" :size="18" color="#16b398" />{{
-            message || (upload ? 'One task per image · SHA-256' : 'Seed 42 · 1 KB per task')
+            message ||
+            (upload ? 'One task per image · SHA-256' : 'Seed 42 · ' + size + ' KiB per task')
           }}</span
         >
         <span v-if="running" class="ml-auto">{{ log.length }} / {{ 2 * tasks }} tasks</span>
@@ -278,6 +445,7 @@ onUnmounted(() => {
             :class="t.phase"
             :title="'Task ' + t.task + ' · ' + (t.endMs - t.startMs).toFixed(2) + ' ms'"
             :style="{
+              ...stageStyle(t),
               left: (100 * t.startMs) / horizon + '%',
               width: (100 * (t.endMs - t.startMs)) / horizon + '%',
             }"
@@ -285,14 +453,18 @@ onUnmounted(() => {
         </div>
       </div>
       <div class="legend">
-        Each row starts at its strategy’s time zero. Bars include simulated waits.
+        Each strategy starts at its own time zero.
+        <div class="keys">
+          <span class="read" v-if="mode !== 'CPU'">Input wait</span><span>Compute</span
+          ><span class="write" v-if="mode === 'MIXED'">Output wait</span>
+        </div>
       </div>
     </div>
     <div class="comparison">
       <div v-for="phase in phases" :key="phase" class="box">
         <div>{{ phase === 'sequential' ? 'Sequential' : 'Fixed pool' }}</div>
         <strong>{{ times[phase]?.toFixed(2) ?? '—' }} ms</strong>
-        <span>Estimated wait · {{ (phase === 'pool' ? waves : tasks) * delay }} ms</span>
+        <span>Estimated wait · {{ (phase === 'pool' ? waves : tasks) * wait }} ms</span>
         <span v-if="times[phase]">{{ ((tasks * 1000) / times[phase]!).toFixed(1) }} tasks/s</span>
       </div>
     </div>
@@ -304,7 +476,11 @@ onUnmounted(() => {
           <thead>
             <tr>
               <th>Task</th>
+              <th>Strategy</th>
               <th>Thread</th>
+              <th>Input wait (ms)</th>
+              <th>Compute (ms)</th>
+              <th>Output wait (ms)</th>
               <th>Start (ms)</th>
               <th>End (ms)</th>
             </tr>
@@ -312,7 +488,11 @@ onUnmounted(() => {
           <tbody>
             <tr v-for="t in log" :key="t.phase + t.task">
               <td>{{ upload ? files[t.task]?.name : t.task }}</td>
+              <td>{{ t.phase }}</td>
               <td>{{ t.thread }}</td>
+              <td>{{ mode === 'CPU' ? '—' : (t.computeStartMs - t.startMs).toFixed(2) }}</td>
+              <td>{{ (t.computeEndMs - t.computeStartMs).toFixed(2) }}</td>
+              <td>{{ mode === 'MIXED' ? (t.endMs - t.computeEndMs).toFixed(2) : '—' }}</td>
               <td>{{ t.startMs.toFixed(2) }}</td>
               <td>{{ t.endMs.toFixed(2) }}</td>
             </tr>
@@ -320,13 +500,61 @@ onUnmounted(() => {
         </table>
       </div>
     </details>
+    <section v-if="!embedded && reports.length" class="prose recent">
+      <h2>Compare recent runs</h2>
+      <p>
+        Last five verified batches in this view. Times are in milliseconds. Uploaded batches can
+        contain different files. Reuse a generated setup to change one variable.
+      </p>
+      <div class="overflow-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Profile</th>
+              <th>Inputs</th>
+              <th>Workers</th>
+              <th>Wait</th>
+              <th>Intensity</th>
+              <th>Sequential</th>
+              <th>Pool</th>
+              <th>Speedup</th>
+              <th>Setup</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in reports" :key="i">
+              <td>{{ r.settings.profile }}</td>
+              <td>
+                {{ r.settings.tasks }} × {{ r.uploaded ? 'image' : r.settings.sizeKiB + ' KiB' }}
+              </td>
+              <td>{{ r.settings.workers }}</td>
+              <td>{{ r.settings.waitMs }}</td>
+              <td>{{ r.settings.intensity }}</td>
+              <td>{{ r.sequential.toFixed(2) }}</td>
+              <td>{{ r.pool.toFixed(2) }}</td>
+              <td>{{ (r.sequential / r.pool).toFixed(2) }}×</td>
+              <td>
+                <button v-if="!r.uploaded" :disabled="running" @click="apply(r.settings)">
+                  Reuse</button
+                ><span v-else>—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
     <div class="prose">
       <h2>How to read the results</h2>
       <p>
         {{ tasks }} tasks fit into {{ waves }} {{ waves === 1 ? 'wave' : 'waves' }} of up to
         {{ workers }} workers. The estimate counts waits only. JVM measurements include scheduling,
         hashing and executor setup. Starting the worker JVM and transferring inputs happen before
-        timing. Thread.sleep models a delay without transferring data.
+        timing. Thread.sleep models a delay without transferring data. Compute is elapsed wall time
+        for hashing, including any scheduling delays. It does not measure CPU utilization.
+      </p>
+      <p v-if="!embedded">
+        Sequential always runs first. JVM warmup can make the second phase look faster, especially
+        on small CPU batches. Repeat runs before drawing conclusions.
       </p>
       <p v-if="!origin && !java && !connecting">
         Start the local API after building with ./mvnw verify. Estimates work offline.
@@ -335,14 +563,16 @@ onUnmounted(() => {
 java -jar backend/lab-api/target/thread-lab-api.jar</pre
       >
       <p v-if="upload">
-        Each task hashes the original image bytes after the simulated wait. The two phases share one
+        Each task hashes the original image bytes once for the file digest. The two phases share one
         batch. A matching digest confirms they processed identical content. No resizing or thumbnail
         generation runs yet.
       </p>
       <template v-else
         ><p>Repeat this batch with the CLI</p>
         <pre>
-java -jar backend/lab-runner/target/thread-lab.jar {{ tasks }} {{ workers }} {{ delay }}</pre
+java -jar backend/lab-runner/target/thread-lab.jar {{ tasks }} {{ workers }} {{ wait }} {{
+            mode
+          }} {{ intensity }} {{ size }}</pre
         >
         <a :href="lab" target="_blank" rel="noopener">Open the Java lab ↗</a></template
       >
@@ -419,5 +649,107 @@ java -jar backend/lab-runner/target/thread-lab.jar {{ tasks }} {{ workers }} {{ 
 }
 .file-row button {
   padding: 6px;
+}
+
+#builder {
+  scroll-margin-top: calc(var(--head) + 16px);
+}
+.profiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 14px;
+}
+.profiles button {
+  text-align: left;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.profiles span,
+.hint,
+.plan {
+  display: block;
+  font-size: 13px;
+}
+.profiles button[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--tint);
+  color: var(--brand);
+}
+.plan {
+  margin-top: 20px;
+  background: var(--side);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.actions,
+.keys {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.actions button,
+.recent button {
+  color: var(--brand);
+  font-weight: 600;
+}
+.keys span {
+  font-size: 12px;
+}
+.keys span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+  background: #61e5c2;
+}
+.keys .read::before {
+  background: #637798;
+}
+.keys .write::before {
+  background: #efb661;
+}
+.lane i {
+  border: 0;
+}
+.profiles strong {
+  font-weight: 650;
+}
+.hint {
+  margin-bottom: 18px;
+}
+.inputs {
+  margin-inline: 0;
+}
+.lane i {
+  min-width: 1px;
+  background: #61e5c2;
+}
+.recent table {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .profiles {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .profiles button {
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .profiles span {
+    font-size: 11px;
+  }
+  .profiles strong {
+    font-size: 14px;
+  }
 }
 </style>

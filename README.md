@@ -10,9 +10,9 @@ More workers can overlap blocking waits, compete for CPU time or spend their tim
 
 Images make these trade-offs concrete. Uploading bytes uses the network, hashing them uses CPU time and a simulated delay lets you vary blocking independently. The browser displays worker timelines and the backend verifies every SHA-256 result. Timings describe this run on a shared JVM. Repeat the experiment before drawing performance conclusions.
 
-**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with the [execution fundamentals guide](https://thread-lab.pages.dev/#/level/0/theory) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API launches a [separate JVM per experiment](#experiment-isolation). The CLI uses the same Java workloads. The [Playground](https://thread-lab.pages.dev/#/playground) accepts generated data and JPG/PNG batches. Image transformations, persistent storage, the monitoring dashboard and virtual thread experiments are planned.
+**Available now:** five Level 0 lessons, all twelve [Level 1 lessons](#level-1--classic-threads-and-monitors-java-1014), nine [Java Memory Model lessons](#level-2--java-memory-model) and the live Playground. Start with the [execution fundamentals guide](https://thread-lab.pages.dev/#/level/0/theory) or try the [two-slot queue](https://thread-lab.pages.dev/#/learn/producer-consumer). The Spring Boot API launches a [separate JVM per experiment](#experiment-isolation). The CLI uses the same Java workloads. The [Experiment Builder](https://thread-lab.pages.dev/#/playground) compares CPU-heavy, I/O-heavy and Mixed workloads on generated data or uploaded JPG/PNG batches. Image transformations, persistent storage, the monitoring dashboard and virtual thread experiments are planned.
 
-[Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
+[Experiment Builder](#experiment-builder) · [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
 **Learning path.** Start at [Level 0](#level-0--execution-fundamentals) with the sequential run. Build up to the existing fixed pool at Level 3. The [roadmap](#roadmap) tracks shipped software separately from learning progress.
 
@@ -41,7 +41,7 @@ Keep Vite running. In a second terminal at the repository root, activate JDK 25 
 java -jar backend/lab-api/target/thread-lab-api.jar
 ```
 
-Open **Playground** and choose **Run Java**. Try eight tasks, four workers and a 100 ms wait. Compare the estimated 800 ms and 200 ms waits with the measured durations. Open **Task details** for worker names, timestamps and the first digest. The timeline aligns both strategies at zero even though they run one after the other. Each bar includes the simulated wait. JVM timings exclude browser/network time and include instrumentation overhead.
+Open **Playground** and choose **Run Java**. Try eight tasks, four workers and a 100 ms wait. Compare the estimated 800 ms and 200 ms waits with the measured durations. Open **Task details** for worker names, timestamps and the first digest. The timeline aligns both strategies at zero even though they run one after the other. The bars distinguish simulated waits from the compute interval. JVM timings exclude browser/network time and include instrumentation overhead.
 
 Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The production build and preview use `VITE_API_ORIGIN` from `frontend/.env.production`. Generated Data sends numeric parameters and uses seed 42. Upload Files sends one multipart request per run. Lessons 1.1–1.12 and 2.1–2.9 send an empty JSON object. All demos invoke prebuilt Java methods. No Java source is submitted.
 
@@ -58,14 +58,14 @@ Vite proxies `/api` to Spring Boot at `127.0.0.1:8787` during development. The p
 
 **Server-Sent Events (SSE)** let the server send multiple events in one HTTP response. The Vue client reads the POST response with Fetch and decodes each JSON `data:` line, even across network chunks. Unlike a bidirectional WebSocket, this stream carries messages only from the JVM to the browser. Cancellation uses a separate DELETE request. All demos share the same concurrency, rate and timeout limits.
 
-The Playground stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Playground verification compares all task IDs and SHA-256 digests. The API accepts 1–24 generated tasks or 1–8 images, 1–8 workers and waits of 10–500 ms. Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Each JVM allows 30 POST requests per rolling minute. A known Content-Length is required. JSON bodies are limited to 1 KiB. The image endpoint allows 4,160 KiB including multipart framing. Streams time out after 30 seconds.
+The Playground stream reports start, phase, task completion and timing. It ends with verified, cancelled or failed. Playground verification compares all task IDs and SHA-256 digests. The API accepts 1–24 generated tasks or 1–8 images, 1–8 workers and the [profile-specific wait and intensity ranges](#experiment-builder). Invalid settings return HTTP 400. A third simultaneous run returns HTTP 429. Each API instance allows 30 POST requests per rolling minute. A known Content-Length is required. JSON bodies are limited to 1 KiB. The image endpoint allows 4,160 KiB including multipart framing. Streams time out after 30 seconds.
 
 ### Try an image batch
 
 1. Open the standalone [Playground](https://thread-lab.pages.dev/#/playground) and switch from **Generated Data** to **Upload Files**. The embedded Level 0 labs keep generated inputs for repeatable exercises.
 2. Drop or select up to eight nonempty JPEG or PNG files, at most 1 MiB each and 4 MiB combined. Selection stays in your browser until **Run Java**. Use non-sensitive images. The original bytes can contain location or other metadata. The UI substitutes numbered names for local filenames.
-3. Set the worker count and simulated wait. **Run Java** uploads the batch once. The application checks container headers, dimensions and end markers without decoding pixels. These checks do not guarantee a fully decodable image. Invalid batches fail before measurement. Oversized requests return 413.
-4. Compare the two phase timings and inspect each digest. Each task waits, then hashes the original bytes. Neither upload nor input validation is timed. Both strategies use the same byte arrays. The final event includes `digests` in input order, regardless of completion order.
+3. Select the workload profile, worker count and applicable intensity or wait settings. **Run Java** uploads the batch once. The application checks container headers, dimensions and end markers without decoding pixels. These checks do not guarantee a fully decodable image. Invalid batches fail before measurement. Oversized requests return 413.
+4. Compare the two phase timings and inspect each digest. Every profile hashes the original bytes. Extra CPU rounds produce a separate result that is checked independently. Neither upload nor input validation is timed. Both strategies use the same byte arrays. The final event includes `digests` in input order, regardless of completion order.
 5. Change one setting and rerun to send the selected files again. **Clear files** clears the selection. The application provides no download, file archive or persistent dataset. Run the local stack if the images should stay on your machine.
 
 With Spring Boot running locally, substitute paths to your own test files.
@@ -91,11 +91,19 @@ On Windows use `.\mvnw.cmd clean verify`. To vary the workload, pass the task co
 java -jar backend/lab-runner/target/thread-lab.jar 20 4 200
 ```
 
+The extended CLI syntax is `tasks workers waitMs profile intensity sizeKiB`. The three-argument form keeps the original generated I/O experiment. CLI batches allow 1–100,000 tasks, 1–256 workers, 1–128 KiB per task and up to 128 MiB of generated inputs in total. Allow additional heap for task and result objects. CLI waits can reach 60,000 ms. Use zero for CPU, at least two for Mixed and zero or more for IO. Keep large runs local.
+
+```sh
+java -jar backend/lab-runner/target/thread-lab.jar 20 4 100 IO 0 8
+java -jar backend/lab-runner/target/thread-lab.jar 20 4 0 CPU 8 8
+java -jar backend/lab-runner/target/thread-lab.jar 20 4 100 MIXED 8 8
+```
+
 ## First experiment
 
 **Prediction.** For 20 tasks that each wait 200 ms, sequential execution spends about four seconds waiting. Four workers can overlap the waits in five waves. Predict what happens with one worker, eight workers, or zero wait, then run each configuration.
 
-The runner generates repeatable inputs from a fixed seed before timing. Each task waits, computes a SHA-256 digest and returns its ID and digest. The sequential run supplies the reference. The fixed pool submits all tasks before collecting futures. Compare elapsed time, successful tasks per second and output equality. Any mismatch or task failure fails the run. The timings include executor setup and shutdown. This is a demonstration, not a calibrated benchmark.
+The runner generates repeatable inputs from a fixed seed before timing. In the default I/O profile each task waits, computes a SHA-256 digest and returns its ID and digest. The sequential run supplies the reference. The fixed pool submits all tasks before collecting futures. Compare elapsed time, successful tasks per second and output equality. Any mismatch or task failure fails the run. The timings include executor setup and shutdown. This is a demonstration, not a calibrated benchmark.
 
 Read the code in execution order:
 
@@ -103,13 +111,15 @@ Read the code in execution order:
 2. [Workloads](backend/lab-workloads/src/main/java/dev/threadlab/workloads/Workloads.java) generates independent, repeatable tasks.
 3. [Execution](backend/lab-core/src/main/java/dev/threadlab/core/Execution.java) runs the same callables sequentially or on a fixed pool.
 
-### Planned comparison matrix
+### Comparison matrix
+
+All three profiles run sequentially and on a fixed platform pool today. The third strategy will use a virtual thread per task. Automatic sweeps are planned. Keep both the sequential reference and every previous implementation runnable.
 
 | Workload | Work per task | Question |
 | --- | --- | --- |
 | I/O-heavy | Simulate a wait with Thread.sleep, then replace it with local HTTP or file I/O | How much waiting time can overlap? |
 | CPU-heavy | Repeat SHA-256 over a generated buffer and consume the result | Where does adding workers stop helping? |
-| Mixed | Read data, transform it and write the result | Which stage accumulates a backlog? |
+| Mixed | Simulate read and write waits around real hash computations | How much of each task is spent waiting? |
 
 Run each workload sequentially, with a fixed platform pool and with a virtual thread per task. Start with 20 tasks per combination, then try 1,000. Sweep 1, 2, 4, 8, 16 and 32 workers and values around availableProcessors(). Repeat the virtual thread run with the same downstream concurrency limit as the fixed pool. Report simulated waits separately from real I/O.
 
@@ -305,7 +315,7 @@ Opening a visible production page sends a single nonblocking status request to w
 | --- | --- | --- |
 | Course, quizzes, visualizations | Full course as published | Same content |
 | Java execution | Allowlisted, prebuilt experiments with server-side limits | Configurable experiments |
-| Experiment Builder | Bounded presets | Full controls |
+| Experiment Builder | Three bounded profiles and one saved generated configuration | Same web limits, larger generated batches via CLI |
 | Heavy benchmarks and profiling | Recorded results or limited diagnostics | Local benchmarks and JFR |
 | Daemon shutdown and monitor deadlock | Fixed child JVM probes | Same probes with local source access |
 | Memory exhaustion (planned) | Recorded replay only | Isolated child JVMs with resource caps |
@@ -330,6 +340,10 @@ One local UI will connect theory and executable examples to live measurements an
 ### Learning Path and Evolution of Java Concurrency
 
 The Learn view will group lessons by level and track completed exercises and knowledge checks. The Evolution view will show what problem motivated each approach. Select a workload to compare implementations side by side, inspect their source and replay recorded runs. Keep earlier implementations available as new ones arrive.
+
+### Planned navigation
+
+Keep **Home**, **Learn** and **The Project** alongside **Playground**. Expand Playground into Experiment Builder, Live Execution and Broken Playground. Add **Benchmarks** for strategy comparisons and scaling, **Monitoring** for JVM, threads, memory, GC, queues and locks, and **History** for saved experiments, run reports and replay.
 
 ### Metric sources
 
@@ -421,15 +435,15 @@ Extract marked snippets from compiled project sources at build time using concep
 
 ## Media pipeline
 
-**Live today.** Generated buffers or uploaded JPG/PNG files → input checks → simulated wait and SHA-256 per task → verified timing report. The [interactive pipeline](https://thread-lab.pages.dev/#/project) marks the stages still in development.
+**Live today.** Generated buffers or uploaded JPG/PNG files → input checks → configured waits and SHA-256 work → verified timing report. The [interactive pipeline](https://thread-lab.pages.dev/#/project) marks the stages still in development.
 
 **Target design.** Reuse datasets across runs and add the remaining transformations and storage stages.
 
 ```text
-Batch → read → metadata → resize / thumbnail → SHA-256 → write → task summary
+Batch → read / download → metadata → resize / thumbnail / compress → SHA-256 → upload → notify
 ```
 
-Skip image processing for binary files. Time reads, transformations and writes independently. Start with local storage, then add controllable HTTP latency and database writes.
+Skip image processing for binary files. Time reads, transformations and writes independently. Start with local storage, then add controllable HTTP latency and database writes. Use a local mock metadata service with reproducible latency, errors and timeouts. Compare serial download and metadata lookup with fan-out and a join before processing. Exercise repeated I/O → CPU → I/O → CPU → I/O transitions and retain per-stage timings.
 
 | Extension | Operations | Focus |
 | --- | --- | --- |
@@ -456,13 +470,49 @@ The current API supervises a separate local JVM per run. A future Job Manager wi
 | GET /jobs/{id}/events | SSE batches based on collection mode |
 | GET /jobs/{id}/history | Recorded samples and events for a replay interval |
 | DELETE /jobs/{id} | Request cancellation and preserve the report |
+| POST /jobs/{id}/pause | Suspend new admissions at stage boundaries and report work still in flight |
+| POST /jobs/{id}/resume | Continue pending work without duplicating completed outputs |
+| POST /jobs/{id}/retry | Retry eligible failures with bounded attempts and idempotent writes |
+| POST /jobs/{id}/repeat | Start a new run from a saved input set and configuration |
 | POST /benchmarks | Compare strategies on the same dataset |
 
 Normal transitions are QUEUED → RUNNING → SUCCEEDED or FAILED. Cancellation goes through CANCELLING → CANCELLED. Test completion races, stopping submissions, draining queues and releasing resources. Add idempotency, persistence and restart recovery.
 
 ## Experiment Builder
 
-Save, repeat and compare workloads without changing Java code. Configure file sources, sizes and counts, CPU work, latency, strategies, pools, queues, rate limits, timeouts and faults. Example of a planned database scenario:
+### Version 1 · live before Level 3
+
+Open [Playground](https://thread-lab.pages.dev/#/playground). The [Workload Engine](backend/lab-workloads/src/main/java/dev/threadlab/workloads/Workloads.java) builds one deterministic batch. The isolated JVM runs it sequentially and then on a fixed platform pool. The CLI and web worker use the same task implementation. The embedded Level 0 demos keep the I/O profile.
+
+| Profile | API value | Simulated wait per task | CPU intensity | Work order |
+| --- | --- | --- | --- | --- |
+| I/O-heavy | `IO` | 10–500 ms | 0 | Wait for input, then hash the original bytes |
+| CPU-heavy | `CPU` | 0 ms | 1–10 | Hash the input and perform extra rounds |
+| Mixed | `MIXED` | 10–300 ms total | 1–10 | Wait for input, compute, wait for output |
+
+One intensity step adds 100 SHA-256 rounds. Each consumes the previous digest and a 4 KiB block taken from the input prefix and zero-padded when needed. This bounds work independently of file size. Both strategies must agree on task ID, original digest and final work digest. The displayed file fingerprint remains the SHA-256 of the original bytes.
+
+The web form offers 1–24 generated inputs of 1–128 KiB each with seed 42, or one task per [uploaded image](#try-an-image-batch). Choose 1–8 pool workers. Mixed splits the total delay evenly, putting an odd remaining millisecond on output. Wait stages use Thread.sleep. The profile names describe the chosen work, so inspect timings to find the actual bottleneck.
+
+**Try a controlled comparison.** Set eight generated inputs, 8 KiB each, intensity 5 and one worker. Run CPU-heavy, change only workers to four and repeat. Switch to Mixed at 100 ms and repeat both worker counts. Select I/O-heavy to remove extra computation. Check throughput, elapsed time, speedup and each task's stage breakdown. Small batches can be dominated by JIT warmup or pool overhead. Speedup is sequential elapsed time divided by pool elapsed time.
+
+**Save setup** replaces one generated configuration in local browser storage. **Load saved setup** restores it. **Compare recent runs** keeps the last five verified reports while the Playground is open. **Reuse** restores a generated configuration. Uploads are never saved as presets. Equal file counts alone do not imply identical inputs. Cancelled and failed comparisons stay out of the table.
+
+**HTTP contract.** For generated data send JSON to `POST /api/runs`. For uploaded images send `profile`, `intensity`, `workers` and `waitMs` as query parameters on `POST /api/runs/images`. Omitted profiles default to IO, size to 1 KiB and intensity to 0 for IO or 5 for CPU and Mixed. Task events include `startMs`, `computeStartMs`, `computeEndMs` and `endMs`, all relative to the start of the corresponding phase. These are elapsed intervals, not CPU utilization samples.
+
+```sh
+curl -N -H 'Content-Type: application/json' -d '{"tasks":8,"workers":4,"profile":"MIXED","waitMs":100,"intensity":5,"sizeKiB":8}' http://127.0.0.1:8787/api/runs
+```
+
+### Next experiments · planned
+
+- **Strategy presets.** Compare the same 1,000 tasks with 100 ms waits and a separate CPU-heavy batch. Include a 50-thread platform pool, virtual threads, ExecutorService with Future, CompletableFuture with an explicit executor, structured concurrency and reactive I/O. Separate the orchestration model from its executor and enforce equal downstream limits.
+- **Scaling.** Sweep 1, 2, 4, 8, 16 and 32 workers, repeat near the CPU count and automatically flag the saturation region. Keep samples and explain throughput plateaus and tail latency. Save named presets, compare configuration differences, overlay reports and generate an interview-ready summary of evidence and limitations.
+- **Flow control.** Try 50 downloads, eight CPU workers, a queue of 100 and 20 uploads. Limit external metadata calls to ten concurrent requests and 100 requests per second independently. Compare a semaphore with rate limiters using token bucket, leaky bucket, fixed window and sliding window algorithms. On overflow test rejection, producer blocking, caller runs, slowing the upstream stage and pausing admission.
+- **Cancellation.** Compare Future.cancel(true), interrupt polling, CompletableFuture.orTimeout and structured sibling cancellation. Check actual downstream cleanup separately from the caller observing a timeout. Trace cancellation through download, compute, upload and notification.
+- **Advanced controls.** Configure stage-specific pools, queue sizes, latency, deadlines and injected failures. Add persistent history, synchronization with JVM metrics and replay. The following YAML illustrates a future database scenario. Version 1 does not import YAML.
+
+
 ```yaml
 experiment:
   name: mixed-workload
@@ -667,6 +717,17 @@ Provide a prediction, reproducer, broken code, diagnostic evidence, fix and reru
 | Slow writes | Delay uploads by five seconds and locate the backlog |
 | Cancellation | Cancel a batch of 1,000 files and verify resource release |
 | Partial failure | Fail file 347 and compare retry, skip and fail-fast |
+| Thread explosion and resource leaks | Cap thread creation and track unreleased streams, permits and connections after cancellation |
+| Priority inversion | Trace a lock held by a lower-priority worker and discuss scheduler-dependent outcomes |
+| False sharing | Compare adjacent and separated counters under identical write pressure |
+| Common pool blocking | Block shared ForkJoinPool workers and compare a dedicated I/O pool |
+| Retry storm and slow metadata | Inject latency and compare synchronized retries with bounded backoff and jitter |
+| Connection exhaustion | Observe blocked callers and timeouts when the database pool is smaller than demand |
+| Virtual thread pinning | Use JFR to identify a reproducible case on the selected JDK |
+| Blocked event loop | Introduce a slow Netty handler and move blocking work to a bounded executor |
+| OutOfMemoryError | Use a controlled local disposable JVM only, with recorded replay for the public site |
+
+For each case, capture the prediction, broken implementation, observed failure, diagnosis, repair and side-by-side comparison. Deadlock, contention and lost updates already have individual lessons. A unified failure catalog with configurable scenarios is planned.
 
 ## Roadmap
 
@@ -691,6 +752,7 @@ The first local live demo is available. The public demo connects Cloudflare Page
    - [x] Publish Lesson 1.3 with measured sleep and join intervals, synchronized replay and a comparison of two launch strategies.
    - [x] Complete Level 1 with nine more runnable lessons, isolated shutdown and deadlock probes, and a bounded queue.
    - [x] Complete Level 2 with nine live memory model and teaching pool lessons.
+   - [x] Ship the Workload Engine and Experiment Builder v1 with three profiles, stage timings and recent comparisons.
    - [ ] Next up is Level 3, covering JDK executors and coordination.
 8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
 
@@ -701,12 +763,14 @@ The first local live demo is available. The public demo connects Cloudflare Page
    - [x] Trace the sequential path, run one platform thread per input and build a bounded monitor queue.
    - [x] Reuse the queue in a manual pool in Level 2.
    - [ ] Compare the teaching pool with ExecutorService and ThreadPoolExecutor in Level 3.
-3. [ ] **CPU vs I/O.** Expand the CLI to three workload profiles, detailed metrics, correctness tests and scaling charts.
+3. [ ] **CPU vs I/O.**
+   - [x] Share three workload profiles between CLI and Playground, verify results and visualize stage timings.
+   - [ ] Add real I/O adapters, resource metrics, benchmark presets and automatic scaling charts.
 4. [ ] **Fork/Join.** Compare recursive CPU work with the fixed pool and parallel streams.
 5. [ ] **Asynchronous pipeline.** CompletableFuture, dedicated executors, synchronous processing, background jobs, timeouts, progress, errors and cancellation.
 6. [ ] **Virtual threads and web integration.** Complete the 3 × 3 matrix. Extend the existing image upload and SSE demo with image transformations, ECharts, additional comparisons, Overview and three collection modes.
 7. [ ] **Structured concurrency.** Compare task lifetimes, failure propagation and context sharing.
-8. [ ] **Load control.** Bounded queues, backpressure, rate limiting, Experiment Builder and Broken Playground. Add synchronized charts, source navigation, PostgreSQL history, replay after restart and Redis cache experiments.
+8. [ ] **Load control.** Bounded queues, backpressure, rate limiting, advanced Experiment Builder controls and Broken Playground. Add synchronized charts, source navigation, PostgreSQL history, replay after restart and Redis cache experiments.
 9. [ ] **JVM analysis.** Add profiling exercises, profiling lessons in the Learning Path and the Evolution comparison view. Keep all earlier strategies runnable.
 10. [ ] **Distributed workers.** API → queue → worker processes → storage. Verify redelivery, idempotency, worker failure and recovery. Include database isolation, distributed locking and rate limits.
 

@@ -2,6 +2,7 @@ package dev.threadlab.api;
 
 import dev.threadlab.experiments.EventPipe;
 import dev.threadlab.experiments.ExperimentWorker;
+import dev.threadlab.workloads.Workloads.Plan;
 import java.io.*;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -31,12 +32,15 @@ final class WorkerProcess {
         };
     }
 
-    static Request batch(int tasks, int workers, int waitMs, List<byte[]> images) {
+    static Request batch(int tasks, int workers, Plan plan, int sizeKiB, List<byte[]> images) {
         return out -> {
             out.writeUTF(images.isEmpty() ? "generated" : "images");
             out.writeInt(tasks);
             out.writeInt(workers);
-            out.writeInt(waitMs);
+            out.writeUTF(plan.profile().name());
+            out.writeInt(plan.waitMs());
+            out.writeInt(plan.intensity());
+            out.writeInt(sizeKiB);
             for (var bytes : images) {
                 out.writeInt(bytes.length);
                 out.write(bytes);

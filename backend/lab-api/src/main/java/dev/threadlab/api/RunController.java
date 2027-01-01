@@ -1,6 +1,8 @@
 package dev.threadlab.api;
 
 import dev.threadlab.experiments.ExperimentWorker;
+import dev.threadlab.workloads.Workloads.Plan;
+import dev.threadlab.workloads.Workloads.Profile;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Duration;
@@ -42,9 +44,15 @@ public class RunController {
         }
     }
 
-    record Settings(int tasks, int workers, int waitMs) {
-        void validate() {
-            if (tasks < 1 || tasks > 24 || workers < 1 || workers > 8 || waitMs < 10 || waitMs > 500) {
+    record Settings(int tasks, int workers, int waitMs, String profile, Integer intensity, Integer sizeKiB) {
+        WorkerProcess.Request request(List<byte[]> images) {
+            try {
+                Profile mode = Profile.valueOf(profile == null ? "IO" : profile);
+                int size = sizeKiB == null ? 1 : sizeKiB;
+                var plan = new Plan(mode, waitMs, intensity == null ? (mode == Profile.IO ? 0 : 5) : intensity);
+                plan.validateWeb(tasks, workers, size);
+                return WorkerProcess.batch(tasks, workers, plan, size, images);
+            } catch (IllegalArgumentException invalid) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
         }
@@ -65,17 +73,17 @@ public class RunController {
     @PostMapping(value = "/runs", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter start(@RequestBody Settings settings) {
-        settings.validate();
-        return stream(WorkerProcess.batch(settings.tasks(), settings.workers(), settings.waitMs(), List.of()));
+        return stream(settings.request(List.of()));
     }
 
     @PostMapping(value = "/runs/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter images(@RequestParam("files") List<MultipartFile> files,
-                             @RequestParam("workers") int workers, @RequestParam("waitMs") int waitMs) {
-        var settings = new Settings(files.size(), workers, waitMs);
-        settings.validate();
-        return stream(WorkerProcess.batch(files.size(), workers, waitMs, ImageBatch.inputs(files)));
+                             @RequestParam("workers") int workers, @RequestParam("waitMs") int waitMs,
+                             @RequestParam(value = "profile", required = false) String profile,
+                             @RequestParam(value = "intensity", required = false) Integer intensity) {
+        var settings = new Settings(files.size(), workers, waitMs, profile, intensity, 1);
+        return stream(settings.request(ImageBatch.inputs(files)));
     }
 
     @PostMapping(value = "/experiments/{lesson}", consumes = MediaType.APPLICATION_JSON_VALUE,

@@ -40,7 +40,7 @@ const stages = [
     'Hash',
     'CPU',
     'Live',
-    'Each task waits for the chosen delay, then hashes the original bytes with SHA-256. Both strategies reuse exactly the same inputs.',
+    'Each task hashes the original bytes. CPU-heavy and Mixed add a configurable chain of SHA-256 rounds. Both strategies verify the original and computed results.',
   ],
   [
     HardDrive,

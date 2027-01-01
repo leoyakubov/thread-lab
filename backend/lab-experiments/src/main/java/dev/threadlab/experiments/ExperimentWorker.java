@@ -2,7 +2,7 @@ package dev.threadlab.experiments;
 
 import dev.threadlab.core.Execution;
 import dev.threadlab.workloads.Workloads;
-import dev.threadlab.workloads.Workloads.Result;
+import dev.threadlab.workloads.Workloads.*;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,13 +57,13 @@ public final class ExperimentWorker {
             }
             result = new Verified(List.of());
         } else {
-            int count = input.readInt(), workers = input.readInt(), delay = input.readInt();
-            if (count < 1 || count > 24 || workers < 1 || workers > 8 || delay < 10 || delay > 500) {
-                throw new IllegalArgumentException();
-            }
+            int count = input.readInt(), workers = input.readInt();
+            var plan = new Plan(Profile.valueOf(input.readUTF()), input.readInt(), input.readInt());
+            int sizeKiB = input.readInt();
+            plan.validateWeb(count, workers, sizeKiB);
             var tasks = switch (kind) {
-                case "generated" -> Workloads.simulatedIo(count, delay, 42);
-                case "images" -> images(input, count, delay);
+                case "generated" -> Workloads.generated(count, sizeKiB, 42, plan);
+                case "images" -> images(input, count, plan);
                 default -> throw new IllegalArgumentException();
             };
             var baseline = measure("sequential", tasks, workers, events::add);
@@ -75,35 +75,37 @@ public final class ExperimentWorker {
         writer.join();
     }
 
-    private static List<Callable<Result>> images(DataInputStream in, int count, int delay) throws IOException {
+    private static List<Callable<Sample>> images(DataInputStream in, int count, Plan plan) throws IOException {
         if (count > 8) throw new IOException("Too many images");
         int remaining = 4 * 1024 * 1024;
-        var tasks = new ArrayList<Callable<Result>>();
+        var tasks = new ArrayList<Callable<Sample>>();
         for (int i = 0; i < count; i++) {
             int size = in.readInt();
             if (size < 1 || size > 1024 * 1024 || size > remaining) throw new IOException("Invalid image size");
             remaining -= size;
             byte[] bytes = new byte[size];
             in.readFully(bytes);
-            tasks.add(Workloads.digestTask(i, bytes, delay));
+            tasks.add(Workloads.task(i, bytes, plan));
         }
         return tasks;
     }
 
     record Phase(String name) {}
-    record Task(String phase, int id, String thread, double startMs, double endMs) {}
+    record Task(String phase, int id, String thread, double startMs, double computeStartMs, double computeEndMs, double endMs) {}
     record Timing(String phase, double ms) {}
     record Verified(List<String> digests) {}
 
-    private static List<Result> measure(String phase, List<Callable<Result>> tasks, int workers,
+    private static List<Result> measure(String phase, List<Callable<Sample>> tasks, int workers,
                                         Consumer<Object> events) throws Exception {
         events.accept(new Phase(phase));
         long start = System.nanoTime();
         var observed = tasks.stream().<Callable<Result>>map(task -> () -> {
             long begin = System.nanoTime();
-            Result result = task.call();
+            Sample sample = task.call();
+            Result result = sample.result();
             events.accept(new Task(phase, result.id(), Thread.currentThread().getName(),
-                    (begin - start) / 1e6, (System.nanoTime() - start) / 1e6));
+                    (begin - start) / 1e6, (sample.computeStart() - start) / 1e6,
+                    (sample.computeEnd() - start) / 1e6, (System.nanoTime() - start) / 1e6));
             return result;
         }).toList();
         var results = phase.equals("sequential")
