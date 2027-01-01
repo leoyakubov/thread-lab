@@ -4,7 +4,7 @@ ThreadLab uses a batch media pipeline to explore how Java applications behave un
 
 **Stage 1** covers a command-line experiment, sequential execution and a fixed pool of platform threads. The dashboard, virtual threads, full media pipeline and services described below are planned.
 
-[Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum) · [Roadmap](#roadmap)
+[Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
 **Learning path.** Start at [Level 0](#level-0--execution-fundamentals) with the sequential run. Build up to the existing fixed pool at Level 3. The [roadmap](#roadmap) tracks shipped software separately from learning progress.
 
@@ -64,6 +64,32 @@ The matrix is complete when one local command verifies all nine combinations, pr
 | Distributed workers | RabbitMQ or Kafka | Delivery, redelivery and recovery across processes |
 
 Keep Spring out of the execution core. Isolate JDK 25 Structured Concurrency examples in a separate build and runtime configuration with `--enable-preview`.
+
+## Web lessons
+
+The website will teach the complete course in English. A visitor should be able to follow a lesson, make a prediction, run an experiment and check their reasoning without opening a chat or installing Java.
+
+The first five lessons are **0.1 Process vs Thread**, **0.2 Stack vs Heap**, **0.3 Concurrency vs Parallelism**, **0.4 CPU and the OS Scheduler**, and **0.5 CPU-bound vs I/O-bound**. Later lessons follow the [curriculum](#curriculum).
+
+Each lesson pairs theory with an interactive visualization, syntax-highlighted Java, an output prediction, a practical exercise, common mistakes, a repeatable quiz with explanations, interview questions and a summary. The API phase adds live Java demos and source highlighting tied to execution events. Label browser simulations, recorded replays and live JVM results distinctly.
+
+Store content in Git under `content/levels/<level>/`. Use a level manifest to order lessons, Markdown for explanations, exercises and interview prompts, and JSON for metadata and questions. Small lessons can share one Markdown file across sections. Render these files through a common Vue template. Reference real Java classes by source path and fail the build if a source is missing. Keep completion and the last lesson in the browser initially. Support previous/next navigation and quiz retries.
+
+## Deployment
+
+The proposed public deployment uses Cloudflare Pages for the Vue build and bundled lessons, Render for the Dockerized Spring Boot API on Java 25, and Neon PostgreSQL for persistent run history. The browser sends commands over REST and receives events over SSE. Lessons, quizzes and simulations should work while the API is unavailable.
+
+| Capability | Public demo | Local mode |
+| --- | --- | --- |
+| Course, quizzes, visualizations | Full course as published | Same content |
+| Java execution | Allowlisted, prebuilt experiments with server-side limits | Configurable experiments |
+| Experiment Builder | Bounded presets | Full controls |
+| Heavy benchmarks and profiling | Recorded results or limited diagnostics | Local benchmarks and JFR |
+| Deadlocks and memory exhaustion | Replay by default | Isolated child JVMs with deadlines and resource caps |
+
+Before public execution, enforce task, worker, payload, memory and time limits, cap simultaneous jobs, rate-limit requests and test cancellation. Never compile or execute arbitrary visitor code. Keep credentials on the server and restrict API origins. The local target is a single `docker compose up` command.
+
+Plan GitHub Actions checks for Maven, frontend tests, content validation and the production build before deployment. Verify provider limits, pricing, SSE behavior and cold starts before launch. A custom domain such as `threadlab.dev` is optional. No services or domain have been provisioned as part of this plan.
 
 ## Dashboard
 
@@ -270,6 +296,8 @@ Follow the evolution of Java concurrency from classic threads to modern task lif
 
 ### Level 0 — Execution fundamentals
 
+[Open the hands-on lab](docs/experiments/00-execution-fundamentals.md) to trace a task, predict the timeline and inspect two JVM thread dumps.
+
 - [ ] Draw the JVM process, its threads, per-thread stacks, shared heap and the data shared by tasks.
 - [ ] Distinguish concurrency from parallelism. Relate CPU cores, logical processors, OS scheduling, context switches and CPU caches to observed execution.
 - [ ] Trace one generated input from the CLI to its digest. Separate CPU work from simulated I/O and predict which intervals could overlap.
@@ -385,15 +413,30 @@ Provide a prediction, reproducer, broken code, diagnostic evidence, fix and reru
 
 ## Roadmap
 
+### Product milestones
+
+The next deliverable is a usable lesson in the browser. The engineering checklist below tracks the experiments independently so learners can start before every strategy is implemented.
+
+1. [x] **Java baseline.** Run the CLI and verify the same results with both strategies.
+2. [ ] **Frontend foundation.** Build the responsive Vue shell, navigation, shared styling and production bundle.
+3. [ ] **Learning Path.** Render Git-backed lessons, diagrams, Java examples and quizzes. Save progress and resume after a reload.
+4. [ ] **Level 0.** Publish all five lessons with exercises and knowledge checks. Connect the final lesson to the CLI lab.
+5. [ ] **Live demos.** Add a Spring Boot adapter, REST controls, SSE updates, source mapping and public resource limits.
+6. [ ] **First public release.** Set up CI, deploy the frontend and API, verify the public and offline fallback paths, and add persistence when history requires it.
+7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
+8. [ ] **Dashboard and analysis.** Add the Experiment Builder, Broken Playground, benchmarks, monitoring, history, replay and strategy comparisons incrementally.
+
+### Engineering checklist
+
 1. [x] **Core and baseline.** Maven Wrapper, JUnit, repeatable inputs, task results, sequential execution, fixed pool, Callable and Future.
 2. [ ] **Classic threads and shared state.** Trace the sequential path, add a platform thread per task, build a monitor queue and a manual pool, then compare it with ExecutorService and ThreadPoolExecutor.
 3. [ ] **CPU vs I/O.** Expand the CLI to three workload profiles, detailed metrics, correctness tests and scaling charts.
 4. [ ] **Fork/Join.** Compare recursive CPU work with the fixed pool and parallel streams.
 5. [ ] **Asynchronous pipeline.** CompletableFuture, dedicated executors, synchronous processing, background jobs, timeouts, progress, errors and cancellation.
-6. [ ] **Virtual threads and web demo.** Complete the 3 × 3 matrix. Add JPG/PNG, Spring Boot, Vue, ECharts, SSE, source views, predictions, comparisons, Overview and three collection modes.
+6. [ ] **Virtual threads and web integration.** Complete the 3 × 3 matrix. Extend the Spring Boot and Vue demo with JPG/PNG, ECharts, SSE, source views, predictions, comparisons, Overview and three collection modes.
 7. [ ] **Structured concurrency.** Compare task lifetimes, failure propagation and context sharing.
 8. [ ] **Load control.** Bounded queues, backpressure, rate limiting, Experiment Builder and Broken Playground. Add synchronized charts, source navigation, PostgreSQL history, replay after restart and Redis cache experiments.
-9. [ ] **JVM analysis.** Add profiling exercises, the Learning Path and the Evolution comparison view. Keep all earlier strategies runnable.
+9. [ ] **JVM analysis.** Add profiling exercises, profiling lessons in the Learning Path and the Evolution comparison view. Keep all earlier strategies runnable.
 10. [ ] **Distributed workers.** API → queue → worker processes → storage. Verify redelivery, idempotency, worker failure and recovery. Include database isolation, distributed locking and rate limits.
 
 Each stage adds relevant labs, tests, documentation, interview questions and measured findings.
@@ -411,6 +454,7 @@ thread-lab/
 │   ├── lab-monitoring/    # MXBeans, Micrometer and JFR
 │   ├── lab-benchmarks/    # JMH and jcstress
 │   └── lab-api/           # Spring Boot, REST and SSE
+├── content/levels/        # English lessons, exercises and quizzes
 ├── frontend/              # Vue, TypeScript and ECharts
 ├── infrastructure/
 │   └── docker-compose.yml
