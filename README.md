@@ -2,13 +2,29 @@
 
 ThreadLab uses a batch media pipeline to explore how Java applications behave under load. Run the same work with different execution strategies, check the results, and explain the trade-offs using measurements. Each lab also provides material for senior Java backend interviews.
 
-**Stage 1** covers a command-line experiment, sequential execution and a fixed pool of platform threads. The dashboard, virtual threads, full media pipeline and services described below are planned.
+**Available now:** five English Level 0 lessons, a browser simulation of overlapping waits, and a Java CLI comparing sequential execution with a fixed pool of platform threads. Live JVM demos, the monitoring dashboard, virtual threads and the media pipeline are planned.
 
 [Roadmap](#roadmap) · [Web lessons](#web-lessons) · [Deployment](#deployment) · [Quick start](#quick-start) · [First experiment](#first-experiment) · [Dashboard](#dashboard) · [Curriculum](#curriculum)
 
 **Learning path.** Start at [Level 0](#level-0--execution-fundamentals) with the sequential run. Build up to the existing fixed pool at Level 3. The [roadmap](#roadmap) tracks shipped software separately from learning progress.
 
 ## Quick start
+
+### Web course
+
+Use Node.js 22.12+ or a newer supported release and npm. Run from the repository root:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Choose **Learn** for lessons and **Playground** to vary tasks, workers and waiting time. The thread diagram is a slowed illustration. The calculator estimates idealized waiting time. Neither sends code to a server. Completion, theme and the last lesson stay in local browser storage.
+
+Run `npm test` to validate lesson metadata, Markdown and Java references. Run `npm run build` to run these checks, type-check Vue and build `frontend/dist`. Build from a full checkout because the frontend imports sibling content and Java sources.
+
+### Java CLI
 
 Use JDK 25 and the included Maven Wrapper. The first build downloads Maven and dependencies. No database or web server is required. With SDKMAN, run `sdk env install` if the JDK in `.sdkmanrc` is missing, then `sdk env`. Otherwise set JAVA_HOME and PATH to a JDK 25 installation.
 
@@ -67,7 +83,7 @@ Keep Spring out of the execution core. Isolate JDK 25 Structured Concurrency exa
 
 ## Web lessons
 
-The website will teach the complete course in English. A visitor should be able to follow a lesson, make a prediction, run an experiment and check their reasoning without opening a chat or installing Java.
+The website aims to teach the complete course in English. A visitor should be able to follow a lesson, make a prediction, run an experiment and check their reasoning without opening a chat or installing Java.
 
 The first five lessons are **0.1 Process vs Thread**, **0.2 Stack vs Heap**, **0.3 Concurrency vs Parallelism**, **0.4 CPU and the OS Scheduler**, and **0.5 CPU-bound vs I/O-bound**. Later lessons follow the [curriculum](#curriculum).
 
@@ -415,12 +431,12 @@ Provide a prediction, reproducer, broken code, diagnostic evidence, fix and reru
 
 ### Product milestones
 
-The next deliverable is a usable lesson in the browser. The engineering checklist below tracks the experiments independently so learners can start before every strategy is implemented.
+The next deliverable is the Spring Boot adapter for live demos. The engineering checklist below tracks the experiments independently so learners can start before every strategy is implemented.
 
 1. [x] **Java baseline.** Run the CLI and verify the same results with both strategies.
-2. [ ] **Frontend foundation.** Build the responsive Vue shell, navigation, shared styling and production bundle.
-3. [ ] **Learning Path.** Render Git-backed lessons, diagrams, Java examples and quizzes. Save progress and resume after a reload.
-4. [ ] **Level 0.** Publish all five lessons with exercises and knowledge checks. Connect the final lesson to the CLI lab.
+2. [x] **Frontend foundation.** Build the responsive Vue shell, navigation, shared styling and production bundle.
+3. [x] **Learning Path.** Render Git-backed lessons, diagrams, Java examples and quizzes. Save progress and resume after a reload.
+4. [x] **Level 0.** Publish all five lessons with exercises and knowledge checks. Connect the final lesson to the CLI lab.
 5. [ ] **Live demos.** Add a Spring Boot adapter, REST controls, SSE updates, source mapping and public resource limits.
 6. [ ] **First public release.** Set up CI, deploy the frontend and API, verify the public and offline fallback paths, and add persistence when history requires it.
 7. [ ] **Levels 1–9.** Ship each concept with a tested Java example, explanation, exercise, visualization and interview prompt.
